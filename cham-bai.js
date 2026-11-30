@@ -41,8 +41,8 @@
   // ---------- cấu hình cấp độ ----------
   const lvl = () => LV[S.level];
   const pagesOf = level => PAPERS.flatMap(p => LV[level].giay[p] || []);
-  const pageShort = pk => { const m = pk.match(/-(reading|listening)(?:-(\d))?$/); return PAPER_SHORT[m[1]] + (m[2] || ''); };
-  const pageName = pk => { const t = TPL.pages[pk]; return t.title + (/-\d$/.test(pk) ? ` (trang ${pk.slice(-1)})` : ''); };
+  const pageShort = pk => { const m = pk.match(/-(reading|listening)(?:-([\dAB]))?$/); return PAPER_SHORT[m[1]] + (m[2] || ''); };
+  const pageName = pk => { const t = TPL.pages[pk]; return t.title + (/-[\dAB]$/.test(pk) ? ` (trang ${pk.slice(-1)})` : ''); };
   function buildQmap() {
     for (const level of Object.keys(LV)) {
       QMAP[level] = { reading: {}, listening: {} };
@@ -574,7 +574,8 @@
     const found = await idb.get(id);
     if (found && dot && found.dot && found.dot !== dot && !confirm(`Phiên này đang được lưu là Mock ${found.dot}. Đổi thành Mock ${dot}?`)) return;
     if (dot) lsSet('omr-dot', { ...lsGet('omr-dot', {}), [cls]: dot });
-    S = found || { id, mode: MODE, label, dot, test: sid, testTitle: title, mixed, level: R.level, cls, sheets: {}, unknown: [], writeDone: {}, comments: {}, priorities: {}, writing: {}, speaking: {}, online: {} };
+    const effLevel = t.variant && LV[R.level + '-' + t.variant] ? R.level + '-' + t.variant : R.level;   // IELTS: lớp IELTS + đề A → IELTS-A
+    S = found || { id, mode: MODE, label, dot, test: sid, testTitle: title, mixed, level: effLevel, cls, sheets: {}, unknown: [], writeDone: {}, comments: {}, priorities: {}, writing: {}, speaking: {}, online: {} };
     S.comments = S.comments || {}; S.writing = S.writing || {}; S.speaking = S.speaking || {}; S.mode = S.mode || 'mock'; S.label = S.label || ''; S.dot = dot;
     document.documentElement.style.setProperty('--ruby', LV[S.level].mau);
     $('#ctx').textContent = `${S.testTitle}${isDaily() ? ' · Hằng ngày' + (S.label ? ` (${S.label})` : '') : ` · Mock ${S.dot}`} · ${cls}`;
@@ -617,9 +618,10 @@
   }
   // ghi kết quả một phiếu; auto = đang quét tự động (không hỏi, bỏ qua phiếu trùng)
   function record(res, auto) {
-    if (res.level !== S.level)
-      return { cls: 'q-err', html: `Đây là phiếu <b>${esc(res.level)}</b> (${esc(pageName(res.page))}), lớp đang chấm là <b>${esc(S.level)}</b> — không ghi.`,
-        short: `Phiếu ${res.level} — lớp đang chấm ${S.level}` };
+    const baseLv = x => String(x).split('-')[0];
+    if (baseLv(res.level) !== baseLv(S.level) || !pagesOf(S.level).includes(res.page))
+      return { cls: 'q-err', html: `Đây là phiếu <b>${esc(res.level)}</b> (${esc(pageName(res.page))}), phiên đang chấm là <b>${esc(S.level)}</b> — không ghi.`,
+        short: `Phiếu ${res.level} (${pageName(res.page)}) — phiên đang chấm ${S.level}` };
     if (TPL.pages[res.page].skill === 'speaking') return recordSpeaking(res, auto);
     const sheet = buildSheet(res);
     const guess = res.codeOk ? null : guessByCode(res);
@@ -1178,7 +1180,7 @@
     }
     const m = sh.mcq[q], o = sh.over[q], bad = isFlag(m);
     const chosen = o ? (o.accept || '') : (m.status === 'ok' ? m.answer : '');
-    const ok = chosen === k;
+    const ok = chosen !== '' && [].concat(k).includes(chosen);
     return { q, part: info.part, type: 'mcq', shown: bad && !o?.accept ? m.answer + '*' : chosen, chosen, marks: ok ? w8 : 0, maxMarks: w8, ok, flag: bad && !o, bad };
   }
   // một câu từ bài làm trên máy: điểm lấy từ cột POINTS của sheet (nền tảng đã chấm), không chấm lại
@@ -1239,7 +1241,7 @@
     const w = writingOf(r.s); if (w && w.total.cambridge_scale != null) sc.push(w.total.cambridge_scale);
     if (spokenOk(r.s)) { const x = window.SpeakingScore.scale(S.level, window.SpeakingScore.total(S.level, S.speaking[r.s.key].bands)); if (x != null) sc.push(x); }
     if (!sc.length) return null;
-    const scale = Math.round(sc.reduce((a, b) => a + b, 0) / sc.length);
+    const avg = sc.reduce((a, b) => a + b, 0) / sc.length, step = lvl().lamTron, scale = step ? Math.round(avg / step) * step : Math.round(avg);
     return { scale, cefr: cefrOf(scale), n: sc.length, partial: sc.length < lvl().phan.length + 2 };
   }
   const ovVals = r => { const o = overallOf(r); return o ? [(o.partial ? '~' : '') + o.scale, o.cefr] : ['', '']; };
