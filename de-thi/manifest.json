@@ -53,13 +53,13 @@
   "title": "KET Test 31",
   "file": "ket-test31.json"
  },
- {
+  {
   "id": "ket-test39",
   "level": "KET",
   "title": "KET Test 39",
   "file": "ket-test39.json"
  },
- {
+   {
   "id": "ket-test40",
   "level": "KET",
   "title": "KET Test 40",
@@ -250,19 +250,5 @@
   "level": "FCE",
   "title": "FCE Listening Test 30",
   "file": "fce_listening_test30.json"
- },
- {
-  "id": "ielts-mt2-a",
-  "level": "IELTS",
-  "variant": "A",
-  "title": "IELTS Mock Test 2 · Test A",
-  "file": "ielts-mt2-a.json"
- },
- {
-  "id": "ielts-mt2-b",
-  "level": "IELTS",
-  "variant": "B",
-  "title": "IELTS Mock Test 2 · Test B",
-  "file": "ielts-mt2-b.json"
  }
 ]
