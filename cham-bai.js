@@ -553,7 +553,7 @@
         h += '<div class="lkgrid">' + secQs(S.level, sec, r.s.key).map(q => {
           const it = r.items[p].find(x => x && x.q === q); if (!it) return '';
           const sh = (S.sheets[r.s.key] || {})[QMAP[S.level][p][q].page], ed = sh && sh.over && sh.over[q];
-          const cls = it.flag ? 'warn' : it.ok ? 'ok' : 'bad', ans = it.type === 'write' ? it.shown : (it.chosen || '—') + (it.ok ? '' : '→' + (it.key || (KEY[p] || {})[q] || '?'));
+          const cls = it.flag ? 'warn' : it.ok ? 'ok' : 'bad', ans = it.type === 'write' ? it.shown : (it.chosen || '—') + (it.dup ? ' (trùng chữ, không điểm)' : it.ok ? '' : '→' + (it.key || (KEY[p] || {})[q] || '?'));
           return `<span class="lk ${cls}${ed ? ' edit' : ''}" title="${ed ? 'Giáo viên đã sửa' : ''}">${qDisp(q)}<small>${esc(ans)}</small></span>`;
         }).join('') + '</div><p class="hint" style="margin:6px 0 0">Xanh: đúng · Đỏ: sai (học sinh chọn → đáp án) · Vàng: chưa duyệt · Viền xanh dương: giáo viên đã sửa</p>';
       }
@@ -1213,8 +1213,15 @@
     }
     const m = sh.mcq[q], o = sh.over[q], bad = isFlag(m);
     const chosen = o ? (o.accept || '') : (m.status === 'ok' ? m.answer : '');
-    const ok = keyHas(k, chosen);
-    return { q, part: info.part, type: 'mcq', shown: bad && !o?.accept ? m.answer + '*' : chosen, chosen, marks: ok ? w8 : 0, maxMarks: w8, ok, flag: bad && !o, bad };
+    // câu "chọn 2 đáp án" (các câu liền nhau có chung đáp án dạng "A/C"): chọn trùng chữ với câu trước trong nhóm thì không có điểm (đúng luật IELTS)
+    let dup = false;
+    if (chosen && typeof k === 'string' && k.includes('/'))
+      for (let e = q - 1; e >= 1 && KEY[p][e] === k && QMAP[S.level][p][e] && QMAP[S.level][p][e].page === info.page && sh.mcq[e]; e--) {
+        const em = sh.mcq[e], eo = sh.over[e], ec = eo ? (eo.accept || '') : (em.status === 'ok' ? em.answer : '');
+        if (ec === chosen) dup = true;
+      }
+    const ok = keyHas(k, chosen) && !dup;
+    return { q, part: info.part, type: 'mcq', shown: bad && !o?.accept ? m.answer + '*' : dup ? chosen + ' (trùng)' : chosen, chosen, marks: ok ? w8 : 0, maxMarks: w8, ok, flag: bad && !o, bad, dup };
   }
   // một câu từ bài làm trên máy: điểm lấy từ cột POINTS của sheet (nền tảng đã chấm), không chấm lại
   function onlineItem(p, q, rec) {
@@ -1700,6 +1707,8 @@
       else if (miss.length) n.push('Thiếu ' + miss.map(pageName).join(', ')); }
     const fl = PAPERS.flatMap(p => r.items[p].filter(i => i && i.flag).map(i => qChip(p, i.q)));
     if (fl.length) n.push('Chưa duyệt: ' + fl.join(', '));
+    const dp = PAPERS.flatMap(p => r.items[p].filter(i => i && i.dup).map(i => qChip(p, i.q)));
+    if (dp.length) n.push('Chọn trùng chữ ở câu chọn 2 đáp án nên không có điểm: ' + dp.join(', '));
     return n.join('; ');
   }
   const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
