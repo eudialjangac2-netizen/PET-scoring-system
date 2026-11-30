@@ -7,10 +7,18 @@
   const PAPERS = ['reading', 'listening'];
   const PAPER_SHORT = { reading: 'R', listening: 'L' };
 
-  let TPL, LV, NX = null, FILLR = null, CFG = {}, TESTS = [], KEY = null, cvReady = false;
+  let TPL, LV, NX = null, FILLR = null, CFG = {}, TESTS = [], KEY = null, LOAI = {}, cvReady = false;
   let MODE = 'mock';   // 'mock' = Mock test (có phiếu báo điểm, tab Kết quả) · 'daily' = bài hàng ngày (điểm thô, tab Hằng ngày)
   let S = null, curWrite = null;
   const QMAP = {};   // QMAP[level][paper][q] = { page, part, type }
+  // Bài có nhiều đề thay thế nhau (IELTS Reading A / B: mỗi học sinh làm một đề). Số câu nội bộ của đề thứ hai = số in trên phiếu + 100.
+  const QB = 100;
+  const altPaper = p => !!(LV && LV[S.level] && (LV[S.level].thayThe || []).includes(p));
+  const qDisp = q => q > QB ? q - QB : q;
+  const qVar = (p, q) => !altPaper(p) ? '' : q > QB ? 'B' : 'A';
+  const qChip = (p, q) => PAPER_SHORT[p] + qVar(p, q) + qDisp(q);
+  const qLabel = (p, q) => qVar(p, q) ? `${qDisp(q)} (đề ${qVar(p, q)})` : String(q);
+  const keyHas = (k, L) => L !== '' && L != null && [].concat(k).flatMap(x => String(x).split('/')).includes(L);   // đáp án "A/C" = chấp nhận A hoặc C
 
   // ---------- lưu trữ ----------
   const idb = (() => {
@@ -42,7 +50,7 @@
   const lvl = () => LV[S.level];
   const pagesOf = level => PAPERS.flatMap(p => LV[level].giay[p] || []);
   const pageShort = pk => { const m = pk.match(/-(reading|listening)(?:-([\dAB]))?$/); return PAPER_SHORT[m[1]] + (m[2] || ''); };
-  const pageName = pk => { const t = TPL.pages[pk]; return t.title + (/-[\dAB]$/.test(pk) ? ` (trang ${pk.slice(-1)})` : ''); };
+  const pageName = pk => { const t = TPL.pages[pk]; return t.title + (/-\d$/.test(pk) ? ` (trang ${pk.slice(-1)})` : ''); };
   function buildQmap() {
     for (const level of Object.keys(LV)) {
       QMAP[level] = { reading: {}, listening: {} };
@@ -50,7 +58,14 @@
         for (const q of TPL.pages[pk].questions) QMAP[level][paper][q.q] = { page: pk, part: q.part, type: q.type };
     }
   }
-  const secQs = (level, sec) => Object.entries(QMAP[level][sec.giay]).filter(([, v]) => sec.parts.includes(v.part)).map(([q]) => +q).sort((a, b) => a - b);
+  const secQs = (level, sec, key) => {
+    let ents = Object.entries(QMAP[level][sec.giay]).filter(([, v]) => sec.parts.includes(v.part));
+    if ((LV[level].thayThe || []).includes(sec.giay)) {            // chỉ lấy các câu của đề mà học sinh này đã làm (mặc định: đề đầu tiên)
+      const pages = LV[level].giay[sec.giay] || [], have = key ? pages.find(pk => S.sheets[key]?.[pk]) : null, pg = have || pages[0];
+      ents = ents.filter(([, v]) => v.page === pg);
+    }
+    return ents.map(([q]) => +q).sort((a, b) => a - b);
+  };
   const weightOf = (sec, part) => (sec.trongSo || {})[part] || 1;
   const isPartial = (sec, part) => (sec.diemTungPhan || []).includes(part);
   const secOfQ = (level, paper, q) => LV[level].phan.find(s => s.giay === paper && s.parts.includes(QMAP[level][paper][q]?.part));
@@ -101,7 +116,7 @@
     document.querySelectorAll('#rvTabs button').forEach(b => b.onclick = () => setRvTab(b.dataset.t));
     $('#rvStu').onchange = e => { rv.stu = e.target.value; rv.page = ''; renderRvAll(); };
     $('#rvPage').onchange = e => { rv.page = e.target.value; renderRvAll(); };
-    $('#rvReset').onclick = rvReset; $('#rvMove').onclick = rvMove; $('#btnCsv').onclick = exportCsv; { const z = $('#btnZipPhieu'); if (z) z.onclick = zipReports; }
+    $('#rvReset').onclick = rvReset; $('#rvMove').onclick = rvMove; $('#btnCsv').onclick = exportCsv; { const b = $('#btnIelts'); if (b) b.onclick = pushIelts; } { const z = $('#btnZipPhieu'); if (z) z.onclick = zipReports; }
     $('#btnClear').onclick = clearSession;
     $('#btnMergeOut').onclick = exportData;
     $('#btnSessions').onclick = listCloud; $('#viewExit').onclick = closeView;
@@ -146,8 +161,7 @@
     fillTests();
   }
   const isDaily = () => !!S && S.mode === 'daily';
-  const baseLevel = lv => String(lv).split('-')[0];   // IELTS-A / IELTS-B dùng chung một tab "IELTS"
-  const sheetTab = () => (isDaily() ? 'Hằng ngày ' : 'Kết quả ') + baseLevel(S.level);
+  const sheetTab = () => (isDaily() ? 'Hằng ngày ' : 'Kết quả ') + S.level;
   const MODE_HINT = { mock: 'Mock test: tính điểm theo thang Cambridge, có phiếu báo điểm cho phụ huynh, chọn đợt Mock (1–5); lưu vào tab "Kết quả" của Google Sheet, tự đánh dấu là Mock để theo dõi tiến bộ.',
     daily: 'Bài hàng ngày: chấm nhanh trong lớp, chỉ có điểm thô và % đúng; không có Grade, Overall hay phiếu báo điểm; lưu vào tab "Hằng ngày" riêng (không lẫn vào tiến bộ Mock). Speaking và Writing có thể có hoặc không.' };
   function setMode(m) {
@@ -285,7 +299,7 @@
     HIST = {}; HIST_ERR = '';
     const code = lsGet('omr-tcode', '');
     if (!S || isDaily() || !CFG.on || !code || !S.dot) return (histP = Promise.resolve());
-    const lv = baseLevel(S.level), byId = Object.fromEntries(TESTS.map(t => [t.id, t]));
+    const lv = S.level, byId = Object.fromEntries(TESTS.map(t => [t.id, t]));
     return (histP = fetch(CFG.sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'history', code, level: lv, codes: students().map(x => x.code) }) }).then(x => x.json()).then(r => {
       if (!r.ok) throw new Error(r.error || 'Google Sheet từ chối');
@@ -507,7 +521,7 @@
     if (!t || !tL || !LV[m.level]) { alert('Đề của phiên này không có trong kho đề của app.'); return; }
     const loadKey = tt => fetch('de-thi/' + tt.file).then(r => r.json());
     const KR = await loadKey(t), KL = ids[1] ? await loadKey(tL) : KR;
-    KEY = ids[1] ? { ...KR, listening: KL.listening } : KR;
+    KEY = ids[1] ? { ...KR, listening: KL.listening } : KR; LOAI = ids[1] ? { reading: (KR.loai || {}).reading, listening: (KL.loai || {}).listening } : (KR.loai || {});
     S = { id: s.id, mode: m.mode || 'mock', label: m.label || '', dot: m.dot, test: m.test, testTitle: m.testTitle, mixed: !!m.mixed, level: m.level, cls: s.cls,
       sheets: {}, unknown: [], writeDone: m.writeDone || {}, comments: {}, priorities: {}, writing: {}, speaking: {}, online: {}, view: true, grader: s.who };
     document.documentElement.style.setProperty('--ruby', LV[S.level].mau);
@@ -536,11 +550,11 @@
       const g = r.secs[sec.id], p = sec.giay;
       h += `<div class="card"><b>${esc(sec.ten)}</b> ${g ? (g.incomplete ? '<span class="hint">chưa đủ trang</span>' : `<b>${g.raw}/${g.max}</b> · ${isDaily() ? pctTxt(g.raw, g.max) : 'thang ' + esc(scaleText(g.scale)) + ' · ' + esc(g.cefr)}`) : '<span class="hint">chưa có bài</span>'}`;
       if (g && !g.incomplete) {
-        h += '<div class="lkgrid">' + secQs(S.level, sec).map(q => {
+        h += '<div class="lkgrid">' + secQs(S.level, sec, r.s.key).map(q => {
           const it = r.items[p].find(x => x && x.q === q); if (!it) return '';
           const sh = (S.sheets[r.s.key] || {})[QMAP[S.level][p][q].page], ed = sh && sh.over && sh.over[q];
           const cls = it.flag ? 'warn' : it.ok ? 'ok' : 'bad', ans = it.type === 'write' ? it.shown : (it.chosen || '—') + (it.ok ? '' : '→' + (it.key || (KEY[p] || {})[q] || '?'));
-          return `<span class="lk ${cls}${ed ? ' edit' : ''}" title="${ed ? 'Giáo viên đã sửa' : ''}">${q}<small>${esc(ans)}</small></span>`;
+          return `<span class="lk ${cls}${ed ? ' edit' : ''}" title="${ed ? 'Giáo viên đã sửa' : ''}">${qDisp(q)}<small>${esc(ans)}</small></span>`;
         }).join('') + '</div><p class="hint" style="margin:6px 0 0">Xanh: đúng · Đỏ: sai (học sinh chọn → đáp án) · Vàng: chưa duyệt · Viền xanh dương: giáo viên đã sửa</p>';
       }
       h += '</div>';
@@ -567,7 +581,7 @@
     const loadKey = tt => fetch('de-thi/' + tt.file).then(r => r.json());
     const KR = await loadKey(t), KL = mixed ? await loadKey(tL) : KR;
     for (const [tt, kk] of [[t, KR], [tL, KL]]) if ((kk.level || tt.level) !== R.level) { alert(`Đề ${tt.title} là đề ${kk.level || tt.level}, lớp này học ${R.level}.`); return; }
-    KEY = mixed ? { ...KR, listening: KL.listening } : KR;
+    KEY = mixed ? { ...KR, listening: KL.listening } : KR; LOAI = mixed ? { reading: (KR.loai || {}).reading, listening: (KL.loai || {}).listening } : (KR.loai || {});
     const sid = mixed ? `${tid}+${tidL}` : tid, title = mixed ? `${t.title} (R) + ${tL.title} (L)` : t.title;
     lsSet('omr-last', { test: tid, testL: mixed ? tidL : '', cls });
     const label = MODE === 'daily' ? ($('#dayLabel').value.trim() || new Date().toLocaleDateString('vi-VN')) : '', dot = MODE === 'mock' ? +$('#selDot').value : null;
@@ -575,8 +589,7 @@
     const found = await idb.get(id);
     if (found && dot && found.dot && found.dot !== dot && !confirm(`Phiên này đang được lưu là Mock ${found.dot}. Đổi thành Mock ${dot}?`)) return;
     if (dot) lsSet('omr-dot', { ...lsGet('omr-dot', {}), [cls]: dot });
-    const effLevel = t.variant && LV[R.level + '-' + t.variant] ? R.level + '-' + t.variant : R.level;   // IELTS: lớp IELTS + đề A → IELTS-A
-    S = found || { id, mode: MODE, label, dot, test: sid, testTitle: title, mixed, level: effLevel, cls, sheets: {}, unknown: [], writeDone: {}, comments: {}, priorities: {}, writing: {}, speaking: {}, online: {} };
+    S = found || { id, mode: MODE, label, dot, test: sid, testTitle: title, mixed, level: R.level, cls, sheets: {}, unknown: [], writeDone: {}, comments: {}, priorities: {}, writing: {}, speaking: {}, online: {} };
     S.comments = S.comments || {}; S.writing = S.writing || {}; S.speaking = S.speaking || {}; S.mode = S.mode || 'mock'; S.label = S.label || ''; S.dot = dot;
     document.documentElement.style.setProperty('--ruby', LV[S.level].mau);
     $('#ctx').textContent = `${S.testTitle}${isDaily() ? ' · Hằng ngày' + (S.label ? ` (${S.label})` : '') : ` · Mock ${S.dot}`} · ${cls}`;
@@ -619,10 +632,9 @@
   }
   // ghi kết quả một phiếu; auto = đang quét tự động (không hỏi, bỏ qua phiếu trùng)
   function record(res, auto) {
-    const baseLv = x => String(x).split('-')[0];
-    if (baseLv(res.level) !== baseLv(S.level) || !pagesOf(S.level).includes(res.page))
-      return { cls: 'q-err', html: `Đây là phiếu <b>${esc(res.level)}</b> (${esc(pageName(res.page))}), phiên đang chấm là <b>${esc(S.level)}</b> — không ghi.`,
-        short: `Phiếu ${res.level} (${pageName(res.page)}) — phiên đang chấm ${S.level}` };
+    if (res.level !== S.level)
+      return { cls: 'q-err', html: `Đây là phiếu <b>${esc(res.level)}</b> (${esc(pageName(res.page))}), lớp đang chấm là <b>${esc(S.level)}</b> — không ghi.`,
+        short: `Phiếu ${res.level} — lớp đang chấm ${S.level}` };
     if (TPL.pages[res.page].skill === 'speaking') return recordSpeaking(res, auto);
     const sheet = buildSheet(res);
     const guess = res.codeOk ? null : guessByCode(res);
@@ -721,11 +733,11 @@
       const m = sh.mcq[q], o = sh.over[q], key = (KEY[p] || {})[q], opts = sh.geo.m[q], at = L => { const e = opts.find(v => v[0] === L); return e ? [e[1] * K, e[2] * K] : null; };
       const flag = isFlag(m), acc = o && o.accept;
       if (acc || (!flag && m.status === 'ok')) {
-        const L = acc || m.answer, ps = at(L); if (ps) dot(ps[0], ps[1], L === key ? ANN.ok : ANN.bad, false);
+        const L = acc || m.answer, ps = at(L); if (ps) dot(ps[0], ps[1], keyHas(key, L) ? ANN.ok : ANN.bad, false);
       } else if (flag) {
         for (const L of String(m.answer)) { const ps = at(L); if (ps) dot(ps[0], ps[1], ANN.warn, false); }
       }
-      if (typeof key === 'string' && it.chosen !== key) { const ps = at(key); if (ps) dot(ps[0], ps[1], ANN.ok, true); }
+      if (typeof key === 'string' && !keyHas(key, it.chosen)) key.split('/').forEach(kk => { const ps = at(kk); if (ps) dot(ps[0], ps[1], ANN.ok, true); });
       if (o && o.manual && o.accept) { const ps = at(o.accept); if (ps) { g.beginPath(); g.arc(ps[0], ps[1] + bh, R * 1.45, 0, Math.PI * 2); g.lineWidth = lw * 1.2; g.strokeStyle = rgba(ANN.edit, 1); g.stroke(); } }
     }
     // dải thông tin phía trên
@@ -1059,12 +1071,12 @@
     if (!best) return;
     const { q, L } = best, o = sh.over[q], m = sh.mcq[q], key = KEY[p][q];
     const was = o ? o.accept : (m.status === 'ok' ? m.answer : '');
-    if (!o && was === L) { $('#rvInfo').textContent = `Câu ${q}: app đã đọc là ${L} rồi, không cần sửa.`; return; }
+    if (!o && was === L) { $('#rvInfo').textContent = `Câu ${qDisp(q)}: app đã đọc là ${L} rồi, không cần sửa.`; return; }
     if (o && o.manual && o.accept === L) delete sh.over[q];            // chạm lại ô đã sửa = trả về cách đọc của app
     else sh.over[q] = { accept: L, manual: true };
     const now = gradeQ(p, +q, sh);
-    $('#rvInfo').textContent = !sh.over[q] ? `Câu ${q}: đã trả về cách đọc của app (${now.chosen || 'bỏ trống'}).`
-      : `Câu ${q}: đổi ${was || 'bỏ trống'} → ${L} (đáp án ${key}) → ${L === key ? 'đúng' : 'sai'}. Chạm lại ô ${L} để hoàn tác.`;
+    $('#rvInfo').textContent = !sh.over[q] ? `Câu ${qDisp(q)}: đã trả về cách đọc của app (${now.chosen || 'bỏ trống'}).`
+      : `Câu ${qDisp(q)}: đổi ${was || 'bỏ trống'} → ${L} (đáp án ${key}) → ${keyHas(key, L) ? 'đúng' : 'sai'}. Chạm lại ô ${L} để hoàn tác.`;
     save(); updateBadges();
     const keep = $('#rvInfo').textContent; renderRvAll().then(() => { $('#rvInfo').textContent = keep; });
   }
@@ -1117,11 +1129,11 @@
       const o = it.sh.over[it.q], k = KEY[it.paper][it.q];
       const why = it.m.status === 'multi' ? `Tô ${it.m.answer.length} ô (${it.m.answer.split('').join(', ')})` : it.m.status === 'faint' ? `Có nét tô rất mờ ở ô ${it.m.answer} — app chưa chắc học sinh đã chọn` : `Tô không chuẩn ở ô ${it.m.answer}`;
       const state = !o ? '<span class="pill flag">Chưa duyệt — đang tính sai</span>'
-        : o.accept ? `<span class="pill ${o.accept === k ? 'ok' : 'bad'}">Đã chấp nhận ${o.accept} → ${o.accept === k ? 'đúng' : 'sai'}</span>`
+        : o.accept ? `<span class="pill ${keyHas(k, o.accept) ? 'ok' : 'bad'}">Đã chấp nhận ${o.accept} → ${keyHas(k, o.accept) ? 'đúng' : 'sai'}</span>`
         : '<span class="pill bad">Giữ sai</span>';
       const acc = it.m.answer.split('').map(l => `<button class="btn small" data-i="${i}" data-a="${l}">Chấp nhận ${l}</button>`).join('');
-      return `<div class="card ${o ? 'done' : ''}"><div class="meta"><span><b>${esc(it.s.name)}</b> · ${PAPER_SHORT[it.paper] === 'R' ? 'Reading' : 'Listening'} câu ${it.q} · đáp án ${k}</span>
-        <span class="why">${why}</span></div>${it.m.img ? `<img src="${it.m.img}" alt="Ảnh câu ${it.q}">` : '<div class="hint">Ảnh chỉ có ở máy đã quét phiếu.</div>'}
+      return `<div class="card ${o ? 'done' : ''}"><div class="meta"><span><b>${esc(it.s.name)}</b> · ${PAPER_SHORT[it.paper] === 'R' ? 'Reading' : 'Listening'} câu ${qLabel(it.paper, it.q)} · đáp án ${k}</span>
+        <span class="why">${why}</span></div>${it.m.img ? `<img src="${it.m.img}" alt="Ảnh câu ${qDisp(it.q)}">` : '<div class="hint">Ảnh chỉ có ở máy đã quét phiếu.</div>'}
         <div class="acts">${state}<button class="btn small" data-i="${i}" data-a="">${it.m.status === 'faint' ? 'Coi là bỏ trống (sai)' : 'Giữ sai'}</button>${acc}</div></div>`;
     }).join('');
     $('#reviewList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
@@ -1155,13 +1167,13 @@
     if (!qs.length) { $('#wChips').innerHTML = ''; $('#wBody').innerHTML = '<div class="empty">Đề này không có câu viết.</div>'; return; }
     if (!curWrite || !qs.includes(curWrite)) curWrite = qs.find(k => !S.writeDone[k] && writeItems(k).length) || qs[0];
     $('#wChips').innerHTML = qs.map(k => { const [p, q] = k.split('-');
-      return `<button data-k="${k}" class="${k === curWrite ? 'cur' : ''} ${S.writeDone[k] ? 'fin' : ''}">${PAPER_SHORT[p]}${q}</button>`; }).join('');
+      return `<button data-k="${k}" class="${k === curWrite ? 'cur' : ''} ${S.writeDone[k] ? 'fin' : ''}">${qChip(p, +q)}</button>`; }).join('');
     $('#wChips').querySelectorAll('button').forEach(b => b.onclick = () => { curWrite = b.dataset.k; renderWrite(); });
     const [p, q] = curWrite.split('-'), items = writeItems(curWrite), part = partialQ(p, q);
     if (!items.length) { $('#wBody').innerHTML = `<div class="empty">Chưa có phiếu chứa câu này.</div>`; return; }
     const label = (w) => { const m = writeMarks(p, q, w); return part ? `${m} điểm` : (m ? 'Đúng' : 'Sai'); };
     const cls = (w) => { const m = writeMarks(p, q, w); return part ? (m === 2 ? '' : m === 1 ? 'mid' : 'no') : (m ? '' : 'no'); };
-    $('#wBody').innerHTML = `<div class="keyline">${p === 'reading' ? 'Reading' : 'Listening'} câu ${q} — đáp án: <b>${KEY[p][q].map(esc).join(' / ')}</b>
+    $('#wBody').innerHTML = `<div class="keyline">${p === 'reading' ? 'Reading' : 'Listening'} câu ${qLabel(p, +q)} — đáp án: <b>${KEY[p][q].map(esc).join(' / ')}</b>
         ${part ? '<br><small>Câu chấm 0 / 1 / 2 điểm — chạm để đổi: 2 → 1 → 0</small>' : ''}</div>
       <div class="wgrid">${items.map((it, i) => { const wrong = writeMarks(p, q, it.w) < weightOf(secOfQ(S.level, p, q), QMAP[S.level][p][q].part);
         return `<div class="wcell ${cls(it.w)}"><button type="button" class="wtog" data-i="${i}">
@@ -1201,7 +1213,7 @@
     }
     const m = sh.mcq[q], o = sh.over[q], bad = isFlag(m);
     const chosen = o ? (o.accept || '') : (m.status === 'ok' ? m.answer : '');
-    const ok = chosen !== '' && [].concat(k).includes(chosen);
+    const ok = keyHas(k, chosen);
     return { q, part: info.part, type: 'mcq', shown: bad && !o?.accept ? m.answer + '*' : chosen, chosen, marks: ok ? w8 : 0, maxMarks: w8, ok, flag: bad && !o, bad };
   }
   // một câu từ bài làm trên máy: điểm lấy từ cột POINTS của sheet (nền tảng đã chấm), không chấm lại
@@ -1225,7 +1237,7 @@
         for (const p of PAPERS) if (on[p]) r.items[p] = Object.keys(QMAP[S.level][p]).map(Number).sort((a, b) => a - b).map(q => onlineItem(p, q, on[p]));
       }
       for (const sec of L.phan) {
-        const qs = secQs(S.level, sec), its = qs.map(q => r.items[sec.giay].find(x => x && x.q === q) || null);
+        const qs = secQs(S.level, sec, s.key), its = qs.map(q => r.items[sec.giay].find(x => x && x.q === q) || null);
         if (its.every(x => !x)) { r.secs[sec.id] = null; continue; }
         if (its.some(x => !x)) {
           const miss = [...new Set(qs.filter((q, j) => !its[j]).map(q => QMAP[S.level][sec.giay][q].page))];
@@ -1635,7 +1647,7 @@
     let nf = 0; for (const st of Object.values(S.sheets)) for (const sh of Object.values(st)) nf += pendingFlags(sh);
     if (nf) w.push(`${nf} câu tô không chuẩn chưa duyệt (đang tính sai).`);
     const nw = writeQs().filter(k => !S.writeDone[k] && writeItems(k).length);
-    if (nw.length) w.push(`Câu viết chưa xác nhận: ${nw.map(k => PAPER_SHORT[k.split('-')[0]] + k.split('-')[1]).join(', ')} (đang dùng mặc định).`);
+    if (nw.length) w.push(`Câu viết chưa xác nhận: ${nw.map(k => qChip(k.split('-')[0], +k.split('-')[1])).join(', ')} (đang dùng mặc định).`);
     const vio = results().filter(r => r.violations > 0).length;
     if (vio) w.push(`${vio} học sinh có ghi vi phạm khi làm bài trên máy (xem bước 7).`);
     if (S.unknown.length) w.push(`${S.unknown.length} phiếu chưa xác định học sinh — chưa tính vào kết quả.`);
@@ -1652,7 +1664,7 @@
     $('#exportWarn').innerHTML = (w.length ? `<div class="notice warn">${w.map(esc).join('<br>')}</div>` : '')
       + (HIST_ERR && !daily ? `<div class="notice info">Chưa đọc được điểm các đợt Mock trước (${esc(HIST_ERR)}). Phiếu báo điểm hiện như đợt đầu, chưa có mũi tên tăng giảm.</div>` : '');
     const hint = $('#rpHint'); hint.dataset.def = hint.dataset.def || hint.innerHTML;   // câu hướng dẫn mặc định (Mock)
-    { const z = $('#btnZipPhieu'); if (z) z.hidden = daily; }
+    { const z = $('#btnZipPhieu'); if (z) z.hidden = daily || S.level === 'IELTS'; const bi = $('#btnIelts'); if (bi) bi.hidden = S.level !== 'IELTS' || daily;; const ib = $('#ieltsBox'); if (ib) ib.hidden = S.level !== 'IELTS' || daily; }
     hint.innerHTML = daily ? 'Bài hàng ngày chỉ có điểm thô và %, <b>không có phiếu báo điểm</b>. Muốn xuất phiếu, quay lại bước 1 và chọn <b>Mock test</b>.' : hint.dataset.def;   // bài hàng ngày: không có phiếu báo điểm
     const rs = results();
     $('#resTable').innerHTML = `<thead><tr><th>STT</th><th>Mã</th><th>Họ tên</th><th>Lớp</th>${L.phan.map(s => daily
@@ -1679,9 +1691,14 @@
   function note(r) {
     const n = [];
     for (const p of PAPERS) { const pk = LV[S.level].giay[p] || [], miss = pk.filter(x => !(S.sheets[r.s.key] || {})[x]);
+      if (altPaper(p)) {                                    // các phiếu thay thế nhau: chỉ cần một phiếu
+        if (miss.length === pk.length) n.push(`Chưa có bài ${p === 'reading' ? 'Reading' : 'Listening'}`);
+        else if (pk.length - miss.length > 1) n.push('Có cả hai phiếu Reading — chỉ tính ' + pageName(pk.find(x => !miss.includes(x))));
+        continue;
+      }
       if (miss.length === pk.length) n.push(`Chưa có bài ${p === 'reading' ? 'Reading' : 'Listening'}`);
       else if (miss.length) n.push('Thiếu ' + miss.map(pageName).join(', ')); }
-    const fl = PAPERS.flatMap(p => r.items[p].filter(i => i && i.flag).map(i => PAPER_SHORT[p] + i.q));
+    const fl = PAPERS.flatMap(p => r.items[p].filter(i => i && i.flag).map(i => qChip(p, i.q)));
     if (fl.length) n.push('Chưa duyệt: ' + fl.join(', '));
     return n.join('; ');
   }
@@ -1828,7 +1845,7 @@
       const strong = pts.filter(x => x.f >= 0.8).map(x => `Part ${x.p}`), weak = pts.filter(x => x.f < 0.6).sort((a, b) => a.f - b.f).slice(0, 2).map(x => `Part ${x.p} (${x.v}/${x.n})`);
       out.push(`${sec.ten}: ${g.raw}/${g.max} (${pctTxt(g.raw, g.max)}).` + (strong.length ? ` Làm tốt ${joinList(strong)}.` : '') + (weak.length ? ` Cần ôn ${joinList(weak)}.` : ''));
     }
-    const bad = PAPERS.flatMap(p => (r.items[p] || []).filter(i => i && !i.ok && !i.bad).map(i => paperPre(p) + i.q));
+    const bad = PAPERS.flatMap(p => (r.items[p] || []).filter(i => i && !i.ok && !i.bad).map(i => qChip(p, i.q)));
     if (bad.length) out.push(`Các câu cần xem lại: ${bad.slice(0, 10).join(', ')}${bad.length > 10 ? ` và ${bad.length - 10} câu khác` : ''}.`);
     if (r.nonstd) out.push(`${r.nonstd} câu tô chưa đúng cách nên bị tính sai.`);
     return out.join(' ');
@@ -1863,7 +1880,7 @@
     return [daily ? dailyComment(r) : S_comment(r), pr.map((x, i) => `${i + 1}. ${x}`).join('\n'), speakingText(r), writingText(r)];
   }
   function exportHeader() {
-    const L = lvl(), qCols = p => Object.keys(QMAP[S.level][p]).map(Number).sort((a, b) => a - b).map(q => PAPER_SHORT[p] + q);
+    const L = lvl(), qCols = p => Object.keys(QMAP[S.level][p]).map(Number).sort((a, b) => a - b).map(q => qChip(p, q));
     const secCols = sec => [`${sec.ten} /${secMax(S.level, sec)}`, ...(isDaily() ? [`${sec.ten} %`] : [`${sec.ten} thang`, `${sec.ten} CEFR`]), ...partsOf(S.level, sec).map(([p, n]) => `${sec.viet} Part ${p} (/${n})`)];
     return { qCols, cols: ['STT', 'Mã HS', 'Họ tên', 'Lớp', ...qCols('reading'), ...qCols('listening'), ...L.phan.flatMap(secCols), ...(hasWriting() ? WR_COLS : []), ...(hasSpeaking() ? spColsOf() : []), ...(isDaily() ? [] : OV_COLS), 'Số câu tô không chuẩn', 'Ghi chú', ...CM_COLS, ...detCols()] };
   }
@@ -1908,7 +1925,7 @@
         const its = rs.map(r => r.items[p][j]).filter(Boolean), right = its.filter(i => i.ok).length, cnt = {};
         its.filter(i => !i.ok && i.type === 'mcq' && i.chosen).forEach(i => cnt[i.chosen] = (cnt[i.chosen] || 0) + 1);
         const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], pct = its.length ? right / its.length : null;
-        const row = st.addRow([p === 'reading' ? 'Reading' : 'Listening', q, QMAP[S.level][p][q].part, secOfQ(S.level, p, q)?.ten || '', [].concat(KEY[p][q]).join(' / '),
+        const row = st.addRow([p === 'reading' ? 'Reading' : 'Listening', qLabel(p, q), QMAP[S.level][p][q].part, secOfQ(S.level, p, q)?.ten || '', [].concat(KEY[p][q]).join(' / '),
           its.length, right, pct, top ? `${top[0]} (${top[1]} HS)` : '', its.filter(i => i.bad).length || '']);
         row.getCell(8).numFmt = '0%';
         if (pct != null) row.getCell(8).fill = fill(pct < 0.5 ? RED : pct < 0.75 ? AMB : GREEN);
@@ -1918,6 +1935,33 @@
     const buf = await wb.xlsx.writeBuffer();
     download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fname('xlsx'));
     return true;
+  }
+  // ---------- IELTS: ghi điểm lên tab "IELTS" (cùng nguồn với trang Phiếu IELTS của lớp làm bài máy) ----------
+  // Dòng "Dạng câu - Total n, Correct n, Wrong n, Skipped n" đúng định dạng PhieuIelts.parseStats đọc.
+  function ieltsStats(r, p) {
+    const by = new Map();
+    for (const it of r.items[p]) {
+      if (!it) continue;
+      const t = ((LOAI || {})[p] || {})[it.q]; if (!t) continue;
+      const a = by.get(t) || { total: 0, correct: 0, skipped: 0 }; by.set(t, a);
+      a.total++; if (it.ok) a.correct++; else if (it.type === 'write' ? !it.shown : !it.chosen) a.skipped++;
+    }
+    return [...by].map(([t, a]) => `${t} - Total ${a.total}, Correct ${a.correct}, Wrong ${a.total - a.correct - a.skipped}, Skipped ${a.skipped}`).join('\n');
+  }
+  async function pushIelts() {
+    const code = lsGet('omr-tcode', ''); if (!code) { alert('Chưa có mã giáo viên (nhập ở bước 1).'); return; }
+    if (!S.dot) { alert('Chưa biết đây là Mock test số mấy.'); return; }
+    const band = (r, id) => { const g = r.secs[id]; return g && !g.incomplete ? g.scale : ''; };
+    const rows = results().filter(r => r.any).map(r => ({ id: r.s.code, listeningBand: band(r, 'listening'), readingBand: band(r, 'reading'),
+      listeningStats: band(r, 'listening') === '' ? '' : ieltsStats(r, 'listening'), readingStats: band(r, 'reading') === '' ? '' : ieltsStats(r, 'reading') }));
+    if (!rows.length) { alert('Chưa có bài nào để ghi.'); return; }
+    const over = $('#ieltsOver') ? $('#ieltsOver').checked : false, msg = $('#ieltsMsg'); msg.textContent = 'Đang ghi lên tab IELTS…';
+    try {
+      const r = await fetch(CFG.sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'ieltsScores', code, mock: S.dot, overwrite: over, rows }) }).then(x => x.json());
+      if (!r.ok) throw new Error(r.error || 'Google Sheet từ chối');
+      msg.innerHTML = `Đã ghi ${r.written} ô vào tab "IELTS" (Mock ${S.dot})` + (r.kept ? `; giữ nguyên ${r.kept} ô đã có điểm (tick "ghi đè" nếu muốn thay)` : '') + '.'
+        + (r.notFound.length ? `<br><b>Không thấy trong tab IELTS (Mock ${S.dot}):</b> ${r.notFound.map(esc).join(', ')} — kiểm tra Mã HS / dòng Mock.` : '') + ' Mở <a href="ielts.html">Phiếu IELTS</a> để xem phiếu.';
+    } catch (e) { msg.textContent = 'Chưa ghi được: ' + String(e.message || e); }
   }
   function exportCsv() {
     if (!confirmWarn()) return;
@@ -2214,7 +2258,7 @@
       }
       return `<div><h3>${sec.ten} — câu cần xem lại</h3><ul>${out}</ul></div>`;
     };
-    const habit = PAPERS.flatMap(p => r.items[p].filter(i => i && i.bad).map(i => PAPER_SHORT[p] + i.q));
+    const habit = PAPERS.flatMap(p => r.items[p].filter(i => i && i.bad).map(i => qChip(p, i.q)));
     const n = L.phan.length, cm = S_comment(r);
     return `<div class="rp">
       <div class="rp-band" style="background:${mau}"><small>RUBY SCHOOL · CAMBRIDGE ${esc(L.ten.toUpperCase())}</small><h1>Phiếu kết quả ${L.phan.map(s => s.ten).join(' · ')}</h1></div>
