@@ -146,7 +146,8 @@
     fillTests();
   }
   const isDaily = () => !!S && S.mode === 'daily';
-  const sheetTab = () => (isDaily() ? 'Hằng ngày ' : 'Kết quả ') + S.level;
+  const baseLevel = lv => String(lv).split('-')[0];   // IELTS-A / IELTS-B dùng chung một tab "IELTS"
+  const sheetTab = () => (isDaily() ? 'Hằng ngày ' : 'Kết quả ') + baseLevel(S.level);
   const MODE_HINT = { mock: 'Mock test: tính điểm theo thang Cambridge, có phiếu báo điểm cho phụ huynh, chọn đợt Mock (1–5); lưu vào tab "Kết quả" của Google Sheet, tự đánh dấu là Mock để theo dõi tiến bộ.',
     daily: 'Bài hàng ngày: chấm nhanh trong lớp, chỉ có điểm thô và % đúng; không có Grade, Overall hay phiếu báo điểm; lưu vào tab "Hằng ngày" riêng (không lẫn vào tiến bộ Mock). Speaking và Writing có thể có hoặc không.' };
   function setMode(m) {
@@ -278,13 +279,13 @@
   // Thứ tự đợt: trường "dot" trong de-thi/manifest.json; nếu không có thì lấy số cuối của id đề (pet-test2 → 2).
   let HIST = {}, histP = null, HIST_ERR = '';
   const dotOf = t => { if (!t) return null; if (t.dot != null && t.dot !== '' && Number.isFinite(+t.dot)) return +t.dot; const m = String(t.id).match(/(\d+)$/); return m ? +m[1] : null; };
-  const sheetScale = v => { const m = String(v ?? '').trim().match(/^~?(\d+)$/); return m ? +m[1] : null; };   // "143", 143, "~143" → 143; "-", "Dưới 120", "thiếu trang" → null
+  const sheetScale = v => { const m = String(v ?? '').trim().match(/^~?(\d+(?:\.\d+)?)$/); return m ? +m[1] : null; };   // "143", 143, "~143" → 143; "-", "Dưới 120", "thiếu trang" → null
   const histCols = () => [...lvl().phan.map(s => [s.id, `${s.ten} thang`]), ['writing', 'Writing thang'], ['speaking', 'Speaking thang']];
   function loadHistory() {
     HIST = {}; HIST_ERR = '';
     const code = lsGet('omr-tcode', '');
     if (!S || isDaily() || !CFG.on || !code || !S.dot) return (histP = Promise.resolve());
-    const lv = S.level, byId = Object.fromEntries(TESTS.map(t => [t.id, t]));
+    const lv = baseLevel(S.level), byId = Object.fromEntries(TESTS.map(t => [t.id, t]));
     return (histP = fetch(CFG.sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'history', code, level: lv, codes: students().map(x => x.code) }) }).then(x => x.json()).then(r => {
       if (!r.ok) throw new Error(r.error || 'Google Sheet từ chối');
@@ -304,7 +305,7 @@
       HIST = out;
     }).catch(e => { HIST = {}; HIST_ERR = String(e.message || e); }));
   }
-  const avgOf = (map, ids) => { const v = ids.map(k => map[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const avgOf = (map, ids) => { const v = ids.map(k => map[k]).filter(x => x != null); { if (!v.length) return null; const m = v.reduce((a, b) => a + b, 0) / v.length, st = lvl().lamTron; return st ? Math.round(m / st) * st : Math.round(m); } };
   const idsOf = map => Object.keys(map).filter(k => map[k] != null).sort().join('+');
   // đợt Mock trước của học sinh: { prev, hist } — Overall chỉ so được khi hai đợt có cùng bộ kỹ năng có điểm
   function histFor(code, skills) {
@@ -856,8 +857,10 @@
     }
     const track = cam.stream.getVideoTracks()[0];
     try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
-    const v = $('#camVideo'); v.srcObject = cam.stream;
+    const v = freshVideo(); v.srcObject = cam.stream;      // phần tử video mới mỗi lần mở: tránh trạng thái cũ làm khung hình bị thu nhỏ (iOS Safari)
     try { await v.play(); } catch {}
+    await new Promise(res => { if (v.videoWidth) return res(); const t = setTimeout(res, 3000); v.addEventListener('loadedmetadata', () => { clearTimeout(t); res(); }, { once: true }); });
+    layoutVideo();
     try { cam.audio = cam.audio || new (window.AudioContext || window.webkitAudioContext)(); cam.audio.resume?.(); } catch {}
     Object.assign(cam, { running: true, busy: false, last: null, stable: 0, locked: null, clear: 0, lastSig: '', count: 0 });
     $('#scanCount').textContent = 'Chưa quét phiếu nào'; $('#scanLast').textContent = '';
@@ -865,10 +868,28 @@
     tick();
   }
 
+  // Thay phần tử <video> bằng bản mới (cùng id, cùng thuộc tính) và xoá canvas vẽ khung cũ
+  function freshVideo() {
+    const old = $('#camVideo'), v = document.createElement('video');
+    v.id = 'camVideo'; v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true;
+    old.replaceWith(v);
+    const cv = $('#camOverlay'); cv.width = 0; cv.height = 0;
+    v.addEventListener('resize', layoutVideo);
+    return v;
+  }
+  // Ép video đúng bằng khung màn hình (px cụ thể) — vị trí bốn góc app vẽ dựa vào khung này
+  function layoutVideo() {
+    const sc = $('#scanner'), v = $('#camVideo'); if (!sc || !v) return;
+    v.style.cssText = `position:absolute;left:0;top:0;width:${sc.clientWidth}px;height:${sc.clientHeight}px;object-fit:contain;transform:none`;
+  }
+  window.addEventListener('resize', () => { if (cam.running) layoutVideo(); });
+  window.addEventListener('orientationchange', () => { if (cam.running) setTimeout(layoutVideo, 300); });
+
   function stopScanner() {
     cam.running = false;
     cam.stream?.getTracks().forEach(t => t.stop()); cam.stream = null;
-    $('#camVideo').srcObject = null; $('#scanner').hidden = true;
+    const v = $('#camVideo'); try { v.pause(); } catch {} v.srcObject = null; v.removeAttribute('src'); try { v.load(); } catch {}
+    $('#scanner').hidden = true;
     renderScan(); save();
   }
 
@@ -884,7 +905,7 @@
   function drawOverlay(corners, color, scale) {
     const cv = $('#camOverlay'), v = $('#camVideo'), dpr = window.devicePixelRatio || 1;
     const W = cv.clientWidth, H = cv.clientHeight;
-    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     if (!corners) return;
     const vw = v.videoWidth, vh = v.videoHeight, k = Math.min(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
