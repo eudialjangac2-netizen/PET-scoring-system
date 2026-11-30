@@ -252,17 +252,9 @@
   "file": "fce_listening_test30.json"
  },
  {
-  "id": "ielts-mt2-a",
+  "id": "ielts-mt2",
   "level": "IELTS",
-  "variant": "A",
-  "title": "IELTS Mock Test 2 · Test A",
-  "file": "ielts-mt2-a.json"
- },
- {
-  "id": "ielts-mt2-b",
-  "level": "IELTS",
-  "variant": "B",
-  "title": "IELTS Mock Test 2 · Test B",
-  "file": "ielts-mt2-b.json"
+  "title": "IELTS Mock Test 2",
+  "file": "ielts-mt2.json"
  }
 ]
