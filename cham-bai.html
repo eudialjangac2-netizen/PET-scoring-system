@@ -190,8 +190,10 @@
       <button class="btn primary" id="btnXlsx">Tải file Excel</button>
       <button class="btn" id="btnCsv">Tải file CSV</button>
       <button class="btn" id="btnZipPhieu">Tải tất cả phiếu báo điểm (ZIP)</button>
+      <button class="btn primary" id="btnIelts" hidden>Ghi điểm lên tab IELTS (cho Phiếu IELTS)</button>
       <button class="btn noview" id="btnPhieu">Chỉ tải phiếu làm bài (PDF)</button>
     </div>
+    <div class="hint" id="ieltsBox" style="margin:-4px 0 14px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ieltsOver"><span>Ghi đè cả ô đã có điểm (mặc định chỉ điền ô còn trống để không mất điểm chính thức quản lý đã dán)</span></label><div id="ieltsMsg"></div></div>
     <label class="hint noview" style="display:flex;gap:8px;align-items:center;margin:-4px 0 14px"><input type="checkbox" id="xPhieu" checked><span>Khi tải Excel, tải kèm <b>phiếu làm bài đã tô màu</b> (PDF) để giáo viên kiểm tra</span></label>
     <p class="hint" id="rpHint">Bấm <b>Phiếu</b> ở từng dòng để xem, tải hoặc gửi phiếu kết quả của một học sinh. Trong phiếu có thể <b>chọn kỹ năng</b> đưa vào (một kỹ năng bất kỳ hoặc tất cả). Học sinh chỉ cần có điểm ít nhất một kỹ năng, kể cả chỉ Writing hoặc chỉ Speaking nhập bằng JSON.</p>
     <div class="tablewrap freeze"><table id="resTable"></table></div>
@@ -272,7 +274,7 @@
 <script src="viet/phieu-trang.js?v=20261015"></script>
 <script src="viet/writing-report.js?v=20261007"></script>
 <script src="omr-engine.js?v=20261008"></script>
-<script src="cham-bai.js?v=20261130c"></script>
+<script src="cham-bai.js?v=20261201a"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"></script>
 </body>
 </html>
