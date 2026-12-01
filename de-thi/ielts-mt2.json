@@ -1,0 +1,348 @@
+{
+ "id": "ielts-mt2",
+ "level": "IELTS",
+ "title": "IELTS Mock Test 2",
+ "_ghi_chu": "Reading: câu 1–40 là Đề A; câu 101–140 là Đề B (số in trên phiếu B là 1–40). Đáp án dạng \"A/C\" = chấp nhận A hoặc C (câu chọn 2 đáp án, thứ tự tuỳ ý). Listening: câu 1–10 và 31–40 là câu viết (giáo viên xác nhận khi chấm), 11–30 là chọn chữ cái.",
+ "reading": {
+  "1": "F",
+  "2": "F",
+  "3": "T",
+  "4": "F",
+  "5": "NG",
+  "6": "NG",
+  "7": "T",
+  "8": [
+   "DNA"
+  ],
+  "9": [
+   "rats"
+  ],
+  "10": [
+   "advice"
+  ],
+  "11": [
+   "eggs"
+  ],
+  "12": [
+   "season"
+  ],
+  "13": [
+   "genes"
+  ],
+  "14": "G",
+  "15": "B",
+  "16": "E",
+  "17": "A",
+  "18": "F",
+  "19": "D",
+  "20": "A/C",
+  "21": "A/C",
+  "22": [
+   "salesman"
+  ],
+  "23": [
+   "book"
+  ],
+  "24": [
+   "doubt"
+  ],
+  "25": [
+   "rogues"
+  ],
+  "26": [
+   "patents"
+  ],
+  "27": "A",
+  "28": "C",
+  "29": "D",
+  "30": "C",
+  "31": [
+   "high praise"
+  ],
+  "32": [
+   "major faults"
+  ],
+  "33": [
+   "basic skills"
+  ],
+  "34": [
+   "teachers' duties",
+   "teacher's duties",
+   "teachers duties"
+  ],
+  "35": [
+   "great harm"
+  ],
+  "36": "N",
+  "37": "Y",
+  "38": "Y",
+  "39": "NG",
+  "40": "N",
+  "101": "F",
+  "102": "NG",
+  "103": "F",
+  "104": "T",
+  "105": "T",
+  "106": "NG",
+  "107": "F",
+  "108": [
+   "syringe"
+  ],
+  "109": [
+   "lace"
+  ],
+  "110": [
+   "television"
+  ],
+  "111": [
+   "satellite"
+  ],
+  "112": [
+   "phone"
+  ],
+  "113": [
+   "weights"
+  ],
+  "114": "F",
+  "115": "D",
+  "116": "C",
+  "117": "A",
+  "118": "E",
+  "119": "F",
+  "120": "A/D",
+  "121": "A/D",
+  "122": "B/D",
+  "123": "B/D",
+  "124": [
+   "records"
+  ],
+  "125": [
+   "wage"
+  ],
+  "126": [
+   "confidence"
+  ],
+  "127": "D",
+  "128": "B",
+  "129": "C",
+  "130": "D",
+  "131": "C",
+  "132": "F",
+  "133": "T",
+  "134": "NG",
+  "135": "F",
+  "136": "H",
+  "137": "D",
+  "138": "I",
+  "139": "B",
+  "140": "F"
+ },
+ "listening": {
+  "1": [
+   "operation"
+  ],
+  "2": [
+   "member"
+  ],
+  "3": [
+   "staff"
+  ],
+  "4": [
+   "music"
+  ],
+  "5": [
+   "bill"
+  ],
+  "6": [
+   "Tuesday"
+  ],
+  "7": [
+   "volunteer"
+  ],
+  "8": [
+   "list"
+  ],
+  "9": [
+   "book"
+  ],
+  "10": [
+   "post"
+  ],
+  "11": "C",
+  "12": "E",
+  "13": "A",
+  "14": "G",
+  "15": "I",
+  "16": "F",
+  "17": "A",
+  "18": "B",
+  "19": "C",
+  "20": "A",
+  "21": "C",
+  "22": "B",
+  "23": "E",
+  "24": "F",
+  "25": "G",
+  "26": "A",
+  "27": "C",
+  "28": "B",
+  "29": "C",
+  "30": "B",
+  "31": [
+   "physical"
+  ],
+  "32": [
+   "artwork"
+  ],
+  "33": [
+   "ritual"
+  ],
+  "34": [
+   "youth"
+  ],
+  "35": [
+   "meeting"
+  ],
+  "36": [
+   "factories"
+  ],
+  "37": [
+   "labels"
+  ],
+  "38": [
+   "year"
+  ],
+  "39": [
+   "weather"
+  ],
+  "40": [
+   "plastic"
+  ]
+ },
+ "loai": {
+  "reading": {
+   "1": "True - False - Not Given",
+   "2": "True - False - Not Given",
+   "3": "True - False - Not Given",
+   "4": "True - False - Not Given",
+   "5": "True - False - Not Given",
+   "6": "True - False - Not Given",
+   "7": "True - False - Not Given",
+   "8": "Note Completion",
+   "9": "Note Completion",
+   "10": "Note Completion",
+   "11": "Note Completion",
+   "12": "Note Completion",
+   "13": "Note Completion",
+   "14": "Matching Information",
+   "15": "Matching Information",
+   "16": "Matching Information",
+   "17": "Matching Information",
+   "18": "Matching Information",
+   "19": "Matching Information",
+   "20": "Multiple Choice (Multiple Answers)",
+   "21": "Multiple Choice (Multiple Answers)",
+   "22": "Summary Completion",
+   "23": "Summary Completion",
+   "24": "Summary Completion",
+   "25": "Summary Completion",
+   "26": "Summary Completion",
+   "27": "Multiple Choice (One Answer)",
+   "28": "Multiple Choice (One Answer)",
+   "29": "Multiple Choice (One Answer)",
+   "30": "Multiple Choice (One Answer)",
+   "31": "Summary Completion (Phrase List)",
+   "32": "Summary Completion (Phrase List)",
+   "33": "Summary Completion (Phrase List)",
+   "34": "Summary Completion (Phrase List)",
+   "35": "Summary Completion (Phrase List)",
+   "36": "Yes - No - Not Given",
+   "37": "Yes - No - Not Given",
+   "38": "Yes - No - Not Given",
+   "39": "Yes - No - Not Given",
+   "40": "Yes - No - Not Given",
+   "101": "True - False - Not Given",
+   "102": "True - False - Not Given",
+   "103": "True - False - Not Given",
+   "104": "True - False - Not Given",
+   "105": "True - False - Not Given",
+   "106": "True - False - Not Given",
+   "107": "True - False - Not Given",
+   "108": "Note Completion",
+   "109": "Note Completion",
+   "110": "Note Completion",
+   "111": "Note Completion",
+   "112": "Note Completion",
+   "113": "Note Completion",
+   "114": "Matching Information",
+   "115": "Matching Information",
+   "116": "Matching Information",
+   "117": "Matching Information",
+   "118": "Matching Information",
+   "119": "Matching Information",
+   "120": "Multiple Choice (Multiple Answers)",
+   "121": "Multiple Choice (Multiple Answers)",
+   "122": "Multiple Choice (Multiple Answers)",
+   "123": "Multiple Choice (Multiple Answers)",
+   "124": "Summary Completion",
+   "125": "Summary Completion",
+   "126": "Summary Completion",
+   "127": "Multiple Choice (One Answer)",
+   "128": "Multiple Choice (One Answer)",
+   "129": "Multiple Choice (One Answer)",
+   "130": "Multiple Choice (One Answer)",
+   "131": "Multiple Choice (One Answer)",
+   "132": "True - False - Not Given",
+   "133": "True - False - Not Given",
+   "134": "True - False - Not Given",
+   "135": "True - False - Not Given",
+   "136": "Summary Completion (Phrase List)",
+   "137": "Summary Completion (Phrase List)",
+   "138": "Summary Completion (Phrase List)",
+   "139": "Summary Completion (Phrase List)",
+   "140": "Summary Completion (Phrase List)"
+  },
+  "listening": {
+   "1": "Note Completion",
+   "2": "Note Completion",
+   "3": "Note Completion",
+   "4": "Note Completion",
+   "5": "Note Completion",
+   "6": "Note Completion",
+   "7": "Note Completion",
+   "8": "Note Completion",
+   "9": "Note Completion",
+   "10": "Note Completion",
+   "11": "Matching",
+   "12": "Matching",
+   "13": "Matching",
+   "14": "Matching",
+   "15": "Matching",
+   "16": "Matching",
+   "17": "Multiple Choice (One Answer)",
+   "18": "Multiple Choice (One Answer)",
+   "19": "Multiple Choice (One Answer)",
+   "20": "Multiple Choice (One Answer)",
+   "21": "Matching",
+   "22": "Matching",
+   "23": "Matching",
+   "24": "Matching",
+   "25": "Matching",
+   "26": "Multiple Choice (One Answer)",
+   "27": "Multiple Choice (One Answer)",
+   "28": "Multiple Choice (One Answer)",
+   "29": "Multiple Choice (One Answer)",
+   "30": "Multiple Choice (One Answer)",
+   "31": "Note Completion",
+   "32": "Note Completion",
+   "33": "Note Completion",
+   "34": "Note Completion",
+   "35": "Note Completion",
+   "36": "Note Completion",
+   "37": "Note Completion",
+   "38": "Note Completion",
+   "39": "Note Completion",
+   "40": "Note Completion"
+  }
+ }
+}
