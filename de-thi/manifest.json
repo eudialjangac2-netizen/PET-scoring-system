@@ -36,6 +36,30 @@
   "file": "pet-test2.json"
  },
  {
+  "id": "MT2 Reading PET 7.1",
+  "level": "PET",
+  "title": "MT2 Reading PET 7.1",
+  "file": "mt2-reading-pet-7.1.json"
+ },
+ {
+  "id": "MT2 Reading PET 7.2",
+  "level": "PET",
+  "title": "MT2 Reading PET 7.2",
+  "file": "mt2-reading-pet-7.2.json"
+ },
+ {
+  "id": "MT2 Reading PET 7.3",
+  "level": "PET",
+  "title": "MT2 Reading PET 7.3",
+  "file": "mt2-reading-pet-7.3.json"
+ },
+ {
+  "id": "MT2 Reading PET 8.4",
+  "level": "PET",
+  "title": "MT2 Reading PET 8.4",
+  "file": "mt2-reading-pet-8.4.json"
+ },
+ {
   "id": "ket-test1",
   "level": "KET",
   "title": "KET Test 1",
