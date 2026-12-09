@@ -178,9 +178,16 @@
   // Tự co cho vừa một trang: gọi sau khi trang đã nằm trong DOM. Thu gọn dần: pt-tight -> pt-tighter -> thu nhỏ nhẹ (tối thiểu 80%).
   function fit(pageEl) {
     var main = pageEl.querySelector('.pt-main'); if (!main) return 1;
-    var over = function () { return main.scrollHeight > main.clientHeight + 1; };
+    // Trang 1: khung nhận xét / ưu tiên nhận phần chiều cao còn lại nên có thể bị cắt chữ (overflow: hidden) mà .pt-main không tràn
+    var clipped = function () { return [].some.call(pageEl.querySelectorAll('.pt-cm, .pt-pr3'), function (b) { return b.scrollHeight > b.clientHeight + 1; }); };
+    var over = function () { return main.scrollHeight > main.clientHeight + 1 || clipped(); };
     if (over() && !main.classList.contains('pt-tight')) main.classList.add('pt-tight');
     if (over()) main.classList.add('pt-tighter');
+    if (clipped()) {   // vẫn thiếu chỗ: giảm dần cỡ chữ nhận xét và ưu tiên (tối thiểu 10px), không cắt chữ
+      var txt = pageEl.querySelectorAll('.pt-cm p, .pt-pr3 li'), f = parseFloat(getComputedStyle(txt[0]).fontSize) || 12;
+      while (clipped() && f > 10) { f -= 0.5; [].forEach.call(txt, function (t) { t.style.fontSize = f + 'px'; t.style.lineHeight = '1.4'; }); }
+    }
+    if (clipped()) { var r3 = pageEl.querySelector('.pt-r3'); if (r3) r3.style.flex = '0 0 auto'; }   // vẫn thiếu: để khung nhận xét cao đủ chữ, rồi thu nhỏ cả trang bên dưới
     if (over()) {
       var r = Math.max(0.8, main.clientHeight / main.scrollHeight);
       main.style.overflow = 'visible'; main.style.transformOrigin = 'top left'; main.style.transform = 'scale(' + r + ')'; main.style.width = (100 / r) + '%'; return r;
