@@ -191,12 +191,17 @@
     for (var c in w) { if (!bands[c]) return null; t += w[c] * bands[c]; }
     return t;
   }
+  // Mốc .5 không có trong bảng (KET chỉ có 31.5, 34.5, 37.5, 40.5, 43.5): ước lượng = trung bình hai mốc nguyên kề bên, làm tròn xuống.
+  // Quy luật này khớp cả 5 mốc .5 chính thức của KET. Hàm approx() cho biết kết quả có phải ước lượng không (để hiện dấu ≈).
+  function exact(level, raw) { var t = TABLE[level]; return !!(t && raw != null && t[String(raw)] != null); }
   function scale(level, raw) {
     var t = TABLE[level]; if (!t || raw == null) return null;
     if (t[String(raw)] != null) return t[String(raw)];
+    if (raw % 1 !== 0 && t[String(raw - 0.5)] != null && t[String(raw + 0.5)] != null) return Math.floor((t[String(raw - 0.5)] + t[String(raw + 0.5)]) / 2);
     var keys = Object.keys(t).map(Number).sort(function (a, b) { return a - b; }), lo = null;
     keys.forEach(function (k) { if (k <= raw) lo = k; });
     return lo == null ? null : t[String(lo)];
   }
-  return { TABLE: TABLE, WEIGHT: WEIGHT, MAX: MAX, total: total, scale: scale };
+  function approx(level, raw) { return raw != null && TABLE[level] != null && !exact(level, raw); }
+  return { TABLE: TABLE, WEIGHT: WEIGHT, MAX: MAX, total: total, scale: scale, approx: approx };
 });
