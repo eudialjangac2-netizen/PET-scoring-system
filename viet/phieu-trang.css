@@ -105,3 +105,9 @@
 .pt-tighter .pt-wn { font-size: 10.5px; line-height: 1.4; margin: 0 0 2px; }
 
 .pt-cm p, .pt-pr3 li { white-space: pre-line; }   /* giữ xuống dòng trong nhận xét tổng thể */
+
+/* Trang 1: thu gọn khi khung nhận xét + ưu tiên không đủ chỗ (PhieuTrang.fit thêm pt-tight / pt-tighter vào .pt-main) */
+.pt-tight .pt-sk { padding: 8px 10px 6px; } .pt-tight .pt-pr { margin-top: 2px; } .pt-tight .pt-raw { margin-bottom: 3px; }
+.pt-tight .pt-r1 .pt-ov { padding: 10px 14px; } .pt-tight .pt-ch { padding: 8px 12px 6px; }
+.pt-tighter .pt-main { gap: 8px; } .pt-tighter .pt-pr { margin-top: 1px; } .pt-tighter .pt-sc { margin-top: 3px; }
+.pt-tighter .pt-cm, .pt-tighter .pt-pr3 { padding: 8px 12px; }
