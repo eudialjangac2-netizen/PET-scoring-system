@@ -108,6 +108,7 @@
     $('#btnStart').onclick = start;
     $('#fileCam').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
     $('#fileMany').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
+    { const fp = $('#filePdf'); if (fp) fp.onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; }; }
     $('#btnXlsx').onclick = async () => {
       if (!(await exportXlsx())) return;
       if ($('#xPhieu').checked) setTimeout(exportPhieu, 600);   // cách 0,6 giây để trình duyệt nhận 2 lần tải
@@ -563,7 +564,7 @@
     if (w) h += `<div class="card"><b>Writing</b> ${w.total.raw}/${w.total.raw_max} · thang ${esc(wrScaleText(w))}` + (w.parts || []).map(pt => `<details style="margin-top:8px"><summary><b>Part ${pt.part}</b> · ${pt.raw}/${pt.raw_max} · ${pt.word_count || '?'} từ — ${esc(pt.short_comment || pt.general_feedback || '')}</summary>
       <div class="hint" style="margin:6px 0">${(pt.criteria || []).map(c => `${esc(c.id)}: ${c.band}/${c.max}`).join(' · ')}</div><div style="white-space:pre-wrap;font-size:14px">${esc(pt.text || '')}</div></details>`).join('') + '</div>';
     const sp = (S.speaking || {})[r.s.key];
-    if (sp) { const v = spVals(r); h += `<div class="card"><b>Speaking</b> ${v[0] === '' ? '' : v[0] + '/' + v[1] + ' · ' + (isDaily() ? '' : 'thang ') + esc(String(v[2]))}<div class="hint" style="margin-top:6px">${Object.entries(sp.bands || {}).map(([c, b]) => `${esc(c)}: ${b}`).join(' · ')}${sp.weakPart ? ' · Part yếu: ' + esc([].concat(sp.weakPart).join(', ')) : ''}</div></div>`; }
+    if (sp) { const v = spVals(r); h += `<div class="card"><b>Speaking</b> ${v[0] === '' ? '' : v[0] + '/' + v[1] + ' · ' + (isDaily() ? '' : 'thang ') + spApx(r) + esc(String(v[2]))}<div class="hint" style="margin-top:6px">${Object.entries(sp.bands || {}).map(([c, b]) => `${esc(c)}: ${b}`).join(' · ')}${sp.weakPart ? ' · Part yếu: ' + esc([].concat(sp.weakPart).join(', ')) : ''}</div></div>`; }
     if (!isDaily()) h += '<div class="row" style="margin-top:12px"><button class="btn primary" id="lkRp">Xem phiếu báo điểm và sửa nhận xét</button></div>';
     $('#lkBody').innerHTML = h;
     const rp = $('#lkRp'); if (rp) rp.onclick = () => studentReport(r.s.key);
@@ -607,6 +608,16 @@
       const run = document.createElement('div'); run.className = 'q-run'; run.textContent = `Đang đọc ${f.name}…`;
       $('#queue').prepend(run);
       await new Promise(r => setTimeout(r, 30));
+      if (isPdf(f)) {                      // PDF: mỗi trang là một phiếu, đọc lần lượt
+        try {
+          await eachPdfPage(f, async (canvas, n, total) => {
+            run.textContent = `Đang đọc ${f.name} — trang ${n}/${total}…`; await new Promise(r => setTimeout(r, 20));
+            let m; try { m = processCanvas(canvas, `${f.name} (trang ${n})`); } catch (e) { console.error(e); m = { cls: 'q-err', html: `${esc(f.name)} trang ${n}: lỗi khi đọc (${esc(e.message || e)}).` }; }
+            addQueueLine(m);
+          });
+        } catch (e) { console.error(e); addQueueLine({ cls: 'q-err', html: `${esc(f.name)}: không mở được file PDF (${esc(e.message || e)}).` }); }
+        run.remove(); continue;
+      }
       let msg;
       try { msg = await processFile(f); }
       catch (e) { console.error(e); msg = { cls: 'q-err', html: `${esc(f.name)}: lỗi khi đọc ảnh (${esc(e.message || e)}).` }; }
@@ -619,9 +630,39 @@
     const sc = Math.min(1, 2600 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    return processCanvas(c, f.name);
+  }
+  function processCanvas(c, name) {
     const res = OMR.process(window.cv, c.getContext('2d').getImageData(0, 0, c.width, c.height), TPL);
-    if (!res.ok) return { cls: 'q-err', html: `${esc(f.name)}: ${esc(res.error)}` };
+    if (!res.ok) return { cls: 'q-err', html: `${esc(name)}: ${esc(res.error)}` };
     return record(res, false);
+  }
+  // ---------- file PDF (máy scan nhiều trang / ảnh chụp lưu PDF): thư viện pdf.js tải khi cần ----------
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  const PDFJS = [['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'],
+                 ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js']];
+  let pdfLoading = null;
+  function ensurePdfJs() {
+    if (window.pdfjsLib) return Promise.resolve();
+    return pdfLoading || (pdfLoading = (async () => {
+      for (const [lib, worker] of PDFJS) {
+        try { await addScript(lib); if (window.pdfjsLib) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = worker; return; } } catch (e) { console.error(e); }
+      }
+      throw new Error('không tải được thư viện đọc PDF — kiểm tra mạng rồi thử lại');
+    })().finally(() => { pdfLoading = null; }));
+  }
+  async function eachPdfPage(f, fn) {
+    await ensurePdfJs();
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+    try {
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n), v1 = page.getViewport({ scale: 1 }), sc = 2600 / Math.max(v1.width, v1.height);
+        const vp = page.getViewport({ scale: sc }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        await fn(c, n, pdf.numPages); page.cleanup();
+      }
+    } finally { pdf.destroy(); }
   }
   // Mã tô thiếu / mờ ở 1–2 cột (vd 26?159): nếu CHỈ MỘT học sinh trong lớp khớp các chữ số còn lại thì dùng học sinh đó và báo "kiểm tra lại"
   function guessByCode(res) {
@@ -1285,7 +1326,8 @@
     return { scale, cefr: cefrOf(scale), n: sc.length, partial: sc.length < lvl().phan.length + 2 };
   }
   const ovVals = r => { const o = overallOf(r); return o ? [(o.partial ? '~' : '') + o.scale, o.cefr] : ['', '']; };
-  function spCells(r) { const v = spVals(r); return v[0] === '' ? '<td>—</td><td>—</td>' : `<td class="num">${v[0]}/${v[1]}</td><td class="num">${v[2]}</td>`; }
+  const spApx = r => { const d = (S.speaking || {})[r.s.key], t = d ? window.SpeakingScore.total(S.level, d.bands) : null; return t != null && !isDaily() && window.SpeakingScore.approx && window.SpeakingScore.approx(S.level, t) ? '≈' : ''; };
+  function spCells(r) { const v = spVals(r); return v[0] === '' ? '<td>—</td><td>—</td>' : `<td class="num">${v[0]}/${v[1]}</td><td class="num">${spApx(r)}${v[2]}</td>`; }
   const wrScaleText = d => d.total.cambridge_scale == null ? '—' : d.total.cambridge_scale + (d.total.is_estimate ? ' (ước lượng)' : '');
   function wrVals(r) { const d = writingOf(r.s); return d ? [d.total.raw, d.total.raw_max, d.total.cambridge_scale ?? ''] : ['', '', '']; }
   function wrCells(r) { const d = writingOf(r.s); return d ? `<td class="num">${d.total.raw}/${d.total.raw_max}</td><td class="num">${esc(wrScaleText(d))}</td>` : '<td>—</td><td>—</td>'; }
@@ -1376,6 +1418,10 @@
   // ---------- Speaking: nhận xét do giáo viên sửa (sp.edit = {strength, areas, next, fp}) ----------
   // Bọc SpeakingDiagnosis.pick một lần: nếu bài Speaking có sp.edit thì phiếu phụ huynh, Excel và Google Sheet dùng bản đã sửa.
   const SP_LIM = { strength: 160, areas: 260, next: 180 };
+  // Chỉ đổi cách HIỂN THỊ cho giáo viên; dữ liệu lưu/quét vẫn dùng nhãn gốc nên không ảnh hưởng quét phiếu
+  const SP_OPT_VI = { TC: ['TC', 'Tense combinations'], REL: ['REL', 'Relative clauses'], COND: ['COND', 'Conditionals'], MOD: ['MOD', 'Modal verbs'], SUB: ['SUB', 'Subordinate clauses'], PASS: ['PASS', 'Passive'], VP: ['VP', 'Verb phrases'], other: ['other', 'specify'] };
+  // Tên dòng: tiếng Anh, mã dòng (G-S, DM-E…) nhỏ bên cạnh
+  const spRowName = q => { const r = String(q.row || q.code), m = r.match(/^([A-Z]{1,3}(?:-[A-Z]+(?:\/[A-Z]+)?)?)\s+(.+)$/); return m ? `${esc(m[2])} <small>${esc(m[1])}</small>` : esc(r); };
   (function spPatchPick() {
     const D = window.SpeakingDiagnosis; if (!D || D.__edit) return;
     const orig = D.pick; D.__edit = true;
@@ -1395,7 +1441,7 @@
     S.speaking = S.speaking || {};
     const root = $('#spBox');
     window.SpeakingEntry.mount({ root, level: S.level, students: students(), data: S.speaking,
-      extra: { head: ['Điểm thô', isDaily() ? '%' : 'Thang'], cells: s => { const v = spVals({ s }); return v[0] === '' ? ['—', '—'] : [v[0] + '/' + v[1], String(v[2] === '' ? '—' : v[2])]; } },
+      extra: { head: ['Điểm thô', isDaily() ? '%' : 'Thang'], cells: s => { const v = spVals({ s }); return v[0] === '' ? ['—', '—'] : [v[0] + '/' + v[1], spApx({ s }) + String(v[2] === '' ? '—' : v[2])]; } },
       onSave: (key, v) => { if (v) { const o = S.speaking[key]; if (o && o.edit) v.edit = o.edit; S.speaking[key] = v; } else { delete S.speaking[key]; tomb(key, 'speaking'); } save(); } });
     // nút Nhập / Sửa mở phiếu tick trên màn hình (cách cũ bằng danh sách chọn vẫn dùng được trong phiếu: "Nhập bằng danh sách chọn")
     if (!root.__tick) {
@@ -1418,7 +1464,7 @@
 .spk-body{max-width:760px;margin:0 auto;padding:12px 12px 130px}
 .spk-sec{background:#fff;border:1px solid #D5DAE3;border-radius:12px;padding:0 12px 10px;margin:0 0 12px}
 .spk-sec legend{float:left;width:calc(100% + 24px);margin:0 -12px 8px;padding:9px 12px;background:#E3E6EC;border-radius:11px 11px 0 0;font-weight:700;font-size:14px;letter-spacing:.2px;text-transform:uppercase}
-.spk-sec legend i{font-style:normal;font-weight:600;opacity:.7;text-transform:none;margin-left:6px}
+.spk-sec legend i{font-style:normal;font-weight:600;opacity:.7;text-transform:none;margin-left:6px}.spk-sec legend .pts{opacity:1;color:#9E1B32}.spk-sec.ok legend:after{content:' ✓';color:#1A7F4B}.spk-lab small{font-weight:500;color:#6B7487;margin-left:4px}.spk-o.half{border-style:dashed;margin-left:6px}.spk-oth{flex:1 0 100%;margin-top:2px}.spk-oth input{width:100%;box-sizing:border-box;min-height:40px;padding:6px 10px;border:1.5px solid #9E1B32;border-radius:10px;font:inherit;font-size:14px}.spk-rule{margin:0 2px 10px;padding:8px 10px;border-radius:10px;background:#F3F5F9;font-size:13px;line-height:1.5}
 .spk-row{clear:both;padding:8px 0;border-top:1px solid #EEF0F4}.spk-row:first-of-type{border-top:0}
 .spk-lab{display:block;font-size:13px;font-weight:700;margin-bottom:6px}.spk-lab em{font-style:normal;font-weight:500;color:#6B7487;margin-left:6px;font-size:12px}
 .spk-opts{display:flex;flex-wrap:wrap;gap:8px}
@@ -1441,6 +1487,7 @@
     const T = TPL.pages[S.level + '-speaking'], secs = []; let cur = null, weak = null;
     for (const q of T.questions) {
       if (/^BAND-/.test(q.code)) { cur = { crit: q.code.slice(5), band: q, rows: [] }; secs.push(cur); }
+      else if (/^HALF-/.test(q.code)) { const sc = secs.find(x => x.crit === q.code.slice(5)); if (sc) sc.half = q; }
       else if (q.code === 'Notably weak part') weak = q;
       else if (cur) cur.rows.push(q);
     }
@@ -1455,7 +1502,7 @@
     const set = (q, l) => { (tick[q] = tick[q] || new Set()).add(l); };
     if (old) {   // điền sẵn từ kết quả đã có (quét phiếu hoặc nhập trước đó)
       secs.forEach(sec => {
-        if (old.bands && old.bands[sec.crit]) set(sec.band.q, String(old.bands[sec.crit]));
+        if (old.bands && old.bands[sec.crit]) { const bv = old.bands[sec.crit]; set(sec.band.q, String(Math.floor(bv))); if (sec.half && bv % 1) set(sec.half.q, '+0.5'); }
         sec.rows.forEach(q => {
           const saved = old.rows && old.rows[q.code];
           if (saved) saved.forEach(l => set(q.q, l));
@@ -1465,19 +1512,21 @@
       if (old.weakPart && weak) set(weak.q, old.weakPart);
     }
     const ov = document.createElement('div'); ov.className = 'spk'; ov.setAttribute('role', 'dialog');
-    const optBtn = (q, o, multi) => `<button type="button" class="spk-o" data-q="${q.q}" data-l="${esc(o.label)}" data-m="${multi ? 1 : 0}" aria-pressed="false"><i></i>${esc(o.label)}</button>`;
+    const optBtn = (q, o, multi) => { const half = /^HALF-/.test(q.code); return `<button type="button" class="spk-o${half ? ' half' : ''}" data-q="${q.q}" data-l="${esc(o.label)}" data-m="${multi ? 1 : 0}" aria-pressed="false"><i></i>${half ? '+0.5 <small style="font-weight:500">half point</small>' : (SP_OPT_VI[o.label] ? `${esc(SP_OPT_VI[o.label][0])} <small style="font-weight:500">${esc(SP_OPT_VI[o.label][1])}</small>` : esc(o.label))}</button>`; };
+    const othRow = q => { const o = q.options.find(x => x.label === 'other'); return o ? `<div class="spk-oth" data-oth="${q.q}" hidden><input type="text" maxlength="80" placeholder="Ghi rõ ô “other”: cụ thể là gì? (bắt buộc)" value="${esc((old && old.otherNotes && old.otherNotes[q.code]) || '')}"></div>` : ''; };
     ov.innerHTML = `<div class="spk-top"><b>${esc(stu.name)}</b><small>${esc(stu.code)} · Speaking ${S.level}</small><button class="x" data-x>Đóng</button></div><div class="spk-body">
-      <p class="hint" style="margin:2px 2px 10px">Chạm vào ô để tick, giống phiếu chấm in. Mỗi tiêu chí chọn <b>một band</b>. Dòng có dấu ✱ được tick nhiều ô. Chạm lần nữa để bỏ tick.</p>
-      ${secs.map(sec => `<fieldset class="spk-sec"><legend>${esc(SP_CRIT[sec.crit] || sec.crit)}<i>band × ${W[sec.crit] || 1}</i></legend>
-        <div class="spk-row spk-band"><span class="spk-lab">BAND</span><div class="spk-opts">${sec.band.options.map(o => optBtn(sec.band, o, false)).join('')}</div></div>
-        ${sec.rows.map(q => `<div class="spk-row"><span class="spk-lab">${esc(q.row || q.code)}${q.multi ? '<em>✱ tick nhiều ô</em>' : ''}</span><div class="spk-opts">${q.options.map(o => optBtn(q, o, q.multi)).join('')}</div></div>`).join('')}
+      <p class="hint" style="margin:2px 2px 10px">Chạm vào ô để tick, giống phiếu chấm in. Mỗi tiêu chí chọn <b>một band</b>. Dòng có dấu ✱ được chọn nhiều ô. Chạm lần nữa để bỏ tick.</p>
+      <div class="spk-rule"><b>Cách tính điểm:</b> điểm tiêu chí = (band nguyên + 0.5 nếu có) × hệ số. Ví dụ band 3 + 0.5 = 3.5, hệ số ×3 → <b>10.5 điểm</b>. Ô <b>+0.5</b> có ở mọi tiêu chí (×1, ×2, ×3, ×4) và chỉ dùng khi band 1–4. <b>Chỉ tick +0.5 khi bài nói rõ ràng nằm giữa hai band.</b></div>
+      ${secs.map(sec => `<fieldset class="spk-sec"><legend>${esc(SP_CRIT[sec.crit] || sec.crit)}<i>band × ${W[sec.crit] || 1}</i><i class="pts" data-pts="${sec.crit}"></i></legend>
+        <div class="spk-row spk-band"><span class="spk-lab">BAND</span><div class="spk-opts">${sec.band.options.map(o => optBtn(sec.band, o, false)).join('')}${sec.half ? optBtn(sec.half, sec.half.options[0], true) : ''}</div></div>
+        ${sec.rows.map(q => `<div class="spk-row"><span class="spk-lab">${spRowName(q)}${q.multi ? '<em>✱ chọn nhiều ô</em>' : ''}</span><div class="spk-opts">${q.options.map(o => optBtn(q, o, q.multi)).join('')}${othRow(q)}</div></div>`).join('')}
       </fieldset>`).join('')}
       ${weak ? `<fieldset class="spk-sec"><legend>Notably weak part</legend><div class="spk-row"><div class="spk-opts">${weak.options.map(o => optBtn(weak, o, true)).join('')}</div></div></fieldset>` : ''}
       <fieldset class="spk-sec spk-cm" id="spkCm"><legend>Nhận xét trên phiếu<i>xem trước và sửa</i></legend><div id="spkCmBody"></div></fieldset>
       </div><div class="spk-foot"><div class="spk-sum" id="spkSum"></div><div class="spk-acts"><button class="btn primary" data-save>Lưu Speaking</button><button class="btn" data-clear>Xoá hết tick</button><button class="btn ghost" data-x>Huỷ</button></div>
       <div class="spk-old"><a data-old>Nhập bằng danh sách chọn (cách cũ)</a></div></div>`;
     document.body.appendChild(ov); document.body.style.overflow = 'hidden';
-    const bandsNow = () => { const b = {}; secs.forEach(sec => { const s = tick[sec.band.q]; if (s && s.size === 1) b[sec.crit] = +[...s][0]; }); return b; };
+    const bandsNow = () => { const b = {}; secs.forEach(sec => { const s = tick[sec.band.q]; if (s && s.size === 1) { b[sec.crit] = +[...s][0]; const h = sec.half && tick[sec.half.q]; if (h && h.size && b[sec.crit] < 5) b[sec.crit] += 0.5; } }); return b; };
     const build = () => {
       const res = { page: S.level + '-speaking', mcq: {} };
       TPL.pages[res.page].questions.forEach(q => { res.mcq[q.q] = { opts: q.options.map(op => ({ label: op.label, cov: tick[q.q] && tick[q.q].has(op.label) ? 1 : 0 })) }; });
@@ -1503,9 +1552,12 @@
     };
     const cmWarn = () => { const w = $('#spkWarn'); if (w && ed) w.hidden = !ed.fp || ed.fp === fpOf(build()); };
     const paint = () => {
+      secs.forEach(sec => { if (!sec.half) return; const s = tick[sec.band.q], h = tick[sec.half.q]; if (h && h.size && !(s && s.size === 1 && +[...s][0] < 5)) h.clear(); });   // +0.5 chỉ đi kèm band 1–4
       ov.querySelectorAll('.spk-o').forEach(b => b.setAttribute('aria-pressed', tick[b.dataset.q] && tick[b.dataset.q].has(b.dataset.l) ? 'true' : 'false'));
       const b = bandsNow(), miss = Object.keys(W).filter(c => !b[c]), tot = miss.length ? null : window.SpeakingScore.total(S.level, b);
-      $('#spkSum').innerHTML = Object.keys(W).map(c => `${c} <b>${b[c] || '–'}</b>`).join(' · ') + (miss.length ? ` · <span class="miss">còn thiếu band ${miss.join(', ')}</span>` : ` · điểm <b>${tot}/${MAX}</b>`);
+      secs.forEach(sec => { const v = b[sec.crit], el = ov.querySelector(`[data-pts="${sec.crit}"]`), w = W[sec.crit] || 1, fs = el && el.closest('fieldset'); if (fs) fs.classList.toggle('ok', v != null); if (el) el.innerHTML = v == null ? '' : ` · ${w === 1 ? (v % 1 ? `${Math.floor(v)} + 0.5 = ` : '') : `${v % 1 ? Math.floor(v) + ' + 0.5 = ' : ''}${v} × ${w} = `}<b>${v * w} điểm</b>`; });
+      ov.querySelectorAll('[data-oth]').forEach(d => { const q = +d.dataset.oth, on = tick[q] && tick[q].has('other'); d.hidden = !on; });
+      $('#spkSum').innerHTML = Object.keys(W).map(c => `${c} <b>${b[c] || '–'}</b>${b[c] && W[c] > 1 ? `×${W[c]}` : ''}`).join(' · ') + (miss.length ? ` · <span class="miss">còn thiếu band ${miss.join(', ')}</span>` : ` · điểm <b>${tot}/${MAX}</b>${isDaily() ? '' : ` · thang <b>${window.SpeakingScore.approx(S.level, tot) ? '≈' : ''}${window.SpeakingScore.scale(S.level, tot)}</b>`}`);
       if (ed) cmWarn(); else cmHtml();
     };
     const close = () => { ov.remove(); document.body.style.overflow = ''; };
@@ -1529,9 +1581,12 @@
         const d = build(), miss = Object.keys(W).filter(c => !d.bands[c]);
         if (!Object.keys(d.bands).length && !d.evidence.length && !d.weakPart) { alert('Chưa tick gì. Hãy tick ít nhất band của các tiêu chí.'); return; }
         if (miss.length && !confirm(`Còn thiếu band: ${miss.join(', ')}. Vẫn lưu (chưa tính được điểm Speaking)?`)) return;
+        const otherNotes = {}; let othMiss = '';
+        ov.querySelectorAll('[data-oth]').forEach(dv => { const q = TPL.pages[S.level + '-speaking'].questions.find(x => x.q === +dv.dataset.oth), on = tick[q.q] && tick[q.q].has('other'), t = dv.querySelector('input').value.trim(); if (on) { if (t) otherNotes[q.code] = t; else othMiss = othMiss || (q.row || q.code); } });
+        if (othMiss) { alert(`Bạn đã tick “other” ở dòng ${othMiss} nhưng chưa ghi rõ. Hãy nhập nội dung cụ thể vào ô bên dưới.`); return; }
         if (ed && !String(ed.areas).trim()) { alert('Ô "Cần cải thiện" đang trống. Hãy nhập nội dung hoặc bấm "Về nhận xét tự động".'); return; }
         S.speaking = S.speaking || {};
-        S.speaking[key] = { bands: d.bands, evidence: d.evidence, weakPart: d.weakPart, rows: d.rows || {}, at: Date.now(), scan: false, tick: true, flags: d.flags.map(f => f.text) };
+        S.speaking[key] = { bands: d.bands, evidence: d.evidence, weakPart: d.weakPart, rows: d.rows || {}, otherNotes, at: Date.now(), scan: false, tick: true, flags: d.flags.map(f => f.text) };
         if (ed) S.speaking[key].edit = { strength: ed.strength.trim(), areas: ed.areas.trim(), next: ed.next.trim(), fp: ed.fp || fpOf(d) };
         save(); close(); renderSpeaking();
         const note = document.createElement('div'); note.className = 'notice info'; note.innerHTML = `Đã lưu Speaking cho <b>${esc(stu.name)}</b>.`;
@@ -1551,7 +1606,7 @@
     const stu = wrFindStudent(sid);
     if (!sid) errs.push('thiếu mã học sinh (student.id)'); else if (!stu) errs.push(`mã học sinh "${esc(sid)}" không có trong lớp ${esc(S.cls)}`);
     const bands = {}, b = d.bands || {};
-    for (const c of Object.keys(W)) { const v = Number(b[c]); if (!Number.isInteger(v) || v < 1 || v > 5) errs.push(`band ${c} phải là số nguyên từ 1 đến 5 (đang là ${esc(b[c] ?? 'trống')})`); else bands[c] = v; }
+    for (const c of Object.keys(W)) { const v = Number(b[c]), okHalf = Number.isInteger(v * 2) && v >= 1 && v <= 4.5; if (!(Number.isInteger(v) && v >= 1 && v <= 5) && !okHalf) errs.push(`band ${c} phải là số nguyên từ 1 đến 5 (có thể thêm 0,5: 1,5 · 2,5 · 3,5 · 4,5) (đang là ${esc(b[c] ?? 'trống')})`); else bands[c] = v; }
     Object.keys(b).filter(c => !(c in W)).forEach(c => warns.push(`band "${esc(c)}" không thuộc ${S.level}, bỏ qua`));
     const ev = [], evIn = Array.isArray(d.evidence) ? d.evidence : (d.evidence == null ? [] : null);
     if (evIn === null) errs.push('evidence phải là danh sách (mảng) các mã chẩn đoán');
@@ -1801,7 +1856,7 @@
   function spDetail(d, c) {   // nội dung một ô "Speaking · tiêu chí": Band + từng dòng nhỏ
     const w = window.SpeakingScore.WEIGHT[S.level][c.crit], has = (d.evidence || []).length || Object.keys(d.rows || {}).length, lines = [`Band ${d.bands?.[c.crit] ?? '—'}${w > 1 ? ` (×${w})` : ''}`];
     let n = 0;
-    if (has) c.rows.forEach(q => { const l = spRowLabels(d, q); if (l.length) { n++; lines.push(`${String(q.row || q.code).replace(/\s*[*✱]\s*$/, '')}: ${l.join(', ')}`); } });   // chỉ liệt kê các dòng ĐÃ TÔ
+    if (has) c.rows.forEach(q => { const l = spRowLabels(d, q); if (l.length) { n++; lines.push(`${String(q.row || q.code).replace(/\s*[*✱]\s*$/, '')}: ${l.map(x => x === 'other' && d.otherNotes && d.otherNotes[q.code] ? `other (${d.otherNotes[q.code]})` : x).join(', ')}`); } });   // chỉ liệt kê các dòng ĐÃ TÔ
     if (c.weak && d.weakPart) { n++; lines.push(`Notably weak part: ${d.weakPart.replace(/^P/, 'Part ')}`); }
     if (!n) lines.push('(chưa ghi nhận dòng chi tiết nào)');
     return lines.join('\n');
@@ -2189,7 +2244,17 @@
     };
     return m;
   }
+  // IELTS: dùng đúng mẫu "Phiếu IELTS" (viet/phieu-ielts.js) như lớp làm máy; Listening/Reading lấy từ bài quét, Writing/Speaking/nhận xét để trống (nhập sau)
+  function ieltsModel(r) {
+    const PI = window.PhieuIelts, band = id => { const g = r.secs[id]; return g && !g.incomplete ? g.scale : null; };
+    const bands = { listening: band('listening'), reading: band('reading'), writing: null, speaking: null }, no = +S.dot || 0;
+    return { student: { name: r.s.name, id: r.s.code, cls: r.s.vh || S.cls }, exam: 'MOCK TEST ' + (no || ''), monthYear: ((window.IeltsData || {}).MONTH || {})[no] || '', mockNo: no,
+      date: new Date().toLocaleDateString('vi-VN'), mockLabel: 'Mock ' + no, bands, deltas: {}, criteria: { writing: {}, speaking: {} }, target: null, history: [],
+      stats: { listening: bands.listening == null ? [] : PI.parseStats(ieltsStats(r, 'listening')), reading: bands.reading == null ? [] : PI.parseStats(ieltsStats(r, 'reading')) },
+      comment: '', priorities: [], feedback: {}, overall: null, overallDelta: null };
+  }
   function reportPages(r) {
+    if (S.level === 'IELTS' && window.PhieuIelts) { const m = ieltsModel(r); return [window.PhieuIelts.page1(m), window.PhieuIelts.page2(m)]; }
     const PT = window.PhieuTrang, WR = window.WritingReport, L = lvl();
     if (!PT || !WR) return [reportHTML(r)];   // dự phòng: phiếu 1 trang cũ nếu thiếu file viet/phieu-trang.js
     const m = reportModel(r), wr = pickOf(r).includes('writing') ? writingOf(r.s) : null, T = PT.THEME[S.level];
@@ -2213,6 +2278,7 @@
       const el = stage.firstElementChild;
       if (window.WritingReport && el.classList.contains('wr-page')) window.WritingReport.fit(el);
       if (window.PhieuTrang && el.classList.contains('pt-page')) window.PhieuTrang.fit(el);   // trang 1-2: tự co cho vừa một trang
+      if (window.PhieuIelts && S.level === 'IELTS') window.PhieuIelts.fitCards(el);
       out.push(await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false }));
     }
     return out;
@@ -2310,6 +2376,7 @@
     const sel = new Set(pickOf(r)), scored = scoredIds(r), wide = window.matchMedia('(min-width: 900px)').matches;
     const keepOpen = $('#reportModal').hidden ? null : { pick: $('#mtPick').open, cm: $('#mtCm').open };
     $('#mtPick').open = keepOpen ? keepOpen.pick : wide; $('#mtCm').open = keepOpen ? keepOpen.cm : wide;
+    $('#mtPick').hidden = $('#mtCm').hidden = S.level === 'IELTS';   // phiếu IELTS: chưa có chọn kỹ năng / nhận xét tự gợi ý (Writing, Speaking, nhận xét sẽ nhập sau)
     $('#mtPickN').textContent = `${sel.size}/${allSkillIds().length}`;
     $('#reportComment').value = S_comment(r, sel);
     $('#reportPriorities').value = S_prior(r, sel).join('\n');
