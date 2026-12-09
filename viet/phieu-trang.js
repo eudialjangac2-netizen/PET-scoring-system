@@ -61,7 +61,7 @@
   // Một biểu đồ, một trục điểm: bên trái cột điểm từng kỹ năng của Mock này + đường ngang Overall;
   // bên phải đường Overall qua các Mock (mỗi chấm ghi tên Mock và điểm). Đường Grade chạy xuyên cả hai bên.
   function combinedChart(m) {
-    var W = 500, H = 232, L = 28, BX = 246, DX = 256, PL = 272, PR = 452, T = 30, B = 50, r = ranges(m), lo = r.lo, hi = r.hi, n = m.skills.length, T0 = THEME[m.level], OVC = T0.d;
+    var W = 500, H = 188, L = 28, BX = 246, DX = 256, PL = 272, PR = 452, T = 30, B = 50, r = ranges(m), lo = r.lo, hi = r.hi, n = m.skills.length, T0 = THEME[m.level], OVC = T0.d;
     var Y = function (v) { return T + (hi - v) * (H - T - B) / (hi - lo); }, cw = (BX - L) / n, bw = Math.min(36, cw * .56);
     var halo = ' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
     var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">';
