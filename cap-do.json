@@ -423,7 +423,8 @@
   "mau": "#243F85",
   "lamTron": 0.5,
   "thayThe": [
-   "reading"
+   "reading",
+   "listening"
   ],
   "giay": {
    "reading": [
@@ -431,7 +432,8 @@
     "IELTS-reading-B"
    ],
    "listening": [
-    "IELTS-listening"
+    "IELTS-listening",
+    "IELTS-listening-B"
    ]
   },
   "phan": [
