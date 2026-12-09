@@ -35,12 +35,13 @@
 
   function fromResult(level, res, tpl) {
     var T = tpl.pages[res.page], B = bankOf(level), TH = { marked: T.marked_cov || (window.OMR && window.OMR.TH && window.OMR.TH.marked) || 0.28 };
-    var out = { bands: {}, evidence: [], weakPart: '', flags: [], rows: {} }, ev = {};
+    var out = { bands: {}, evidence: [], weakPart: '', flags: [], rows: {} }, ev = {}, half = {};
     var add = function (k) { if (k && B[k]) ev[k] = 1; };
     T.questions.forEach(function (q) {
       var m = res.mcq[q.q]; if (!m) return;
       var on = q.options.map(function (o, i) { return { label: o.label, cov: (m.opts[i] || {}).cov || 0 }; }).filter(function (o) { return o.cov >= TH.marked; }).map(function (o) { return o.label; });
       var name = q.row || q.code;
+      if (/^HALF-/.test(q.code)) { if (on.length) half[q.code.slice(5)] = 1; return; }   // ô "+0.5" (chỉ các tiêu chí nhân ×2)
       if (!/^BAND-/.test(q.code) && q.code !== 'Notably weak part') out.rows[q.code] = on.slice();   // nhãn ô giám khảo đã tô ở từng dòng (để xuất Excel / Sheet đủ chi tiết)
       if (/^BAND-/.test(q.code)) {
         var c = q.code.slice(5);
@@ -78,6 +79,12 @@
         return;
       }
       if (on.length) { var c2 = keysOf(B, q.code); if (c2.length === 1) add(c2[0].key); }   // Complex evidence, Lexical evidence (FCE)
+    });
+    Object.keys(half).forEach(function (c) {   // +0.5: cần đã có band 1–4; band 5 hoặc chưa tô band thì báo lỗi và bỏ qua ô +0.5
+      var b = out.bands[c];
+      if (b == null) out.flags.push({ code: 'HALF-' + c, text: 'Band ' + c + ': tô +0.5 nhưng chưa tô band' });
+      else if (b >= 5) out.flags.push({ code: 'HALF-' + c, text: 'Band ' + c + ': đã 5 thì không có +0.5, bỏ qua ô +0.5' });
+      else out.bands[c] = b + 0.5;
     });
     out.evidence = Object.keys(ev);
     return out;
