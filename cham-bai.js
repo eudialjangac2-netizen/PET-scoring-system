@@ -1204,11 +1204,15 @@
     return (w.verdict ?? !w.blank) ? full : 0;
   }
   function renderWrite() {
-    const qs = writeQs();
-    if (!qs.length) { $('#wChips').innerHTML = ''; $('#wBody').innerHTML = '<div class="empty">Đề này không có câu viết.</div>'; return; }
-    if (!curWrite || !qs.includes(curWrite)) curWrite = qs.find(k => !S.writeDone[k] && writeItems(k).length) || qs[0];
-    $('#wChips').innerHTML = qs.map(k => { const [p, q] = k.split('-');
-      return `<button data-k="${k}" class="${k === curWrite ? 'cur' : ''} ${S.writeDone[k] ? 'fin' : ''}">${qChip(p, +q)}</button>`; }).join('');
+    const all = writeQs();
+    if (!all.length) { $('#wChips').innerHTML = ''; $('#wBody').innerHTML = '<div class="empty">Đề này không có câu viết.</div>'; return; }
+    const qs = all.filter(k => writeItems(k).length);   // chỉ hiện câu của các đề (A/B) đã có phiếu quét
+    if (!qs.length) { $('#wChips').innerHTML = ''; $('#wBody').innerHTML = '<div class="empty">Chưa có phiếu nào được quét.</div>'; return; }
+    if (!curWrite || !qs.includes(curWrite)) curWrite = qs.find(k => !S.writeDone[k]) || qs[0];
+    if (!document.getElementById('wgCss')) { const st = document.createElement('style'); st.id = 'wgCss'; st.textContent = '.wgrp{width:100%;margin:0 0 8px}.wgh{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;margin:0 0 5px}.wgh span{font-weight:400;color:#6B7487;font-size:12px}.wgc{display:flex;flex-wrap:wrap;gap:5px}'; document.head.appendChild(st); }
+    const groups = [];   // gom theo kỹ năng và đề (phiếu): "Listening · Đề B · 12 phiếu"
+    qs.forEach(k => { const [p, q] = k.split('-'), pk = QMAP[S.level][p][q].page; let g = groups.find(x => x.p === p && x.pk === pk); if (!g) groups.push(g = { p, pk, v: qVar(p, +q), ks: [], n: students().filter(st => S.sheets[st.key]?.[pk]).length }); g.ks.push(k); });
+    $('#wChips').innerHTML = groups.map(g => `<div class="wgrp"><div class="wgh">${g.p === 'reading' ? 'Reading' : 'Listening'}${g.v ? ' · Đề ' + g.v : ''}<span>${g.n} phiếu</span></div><div class="wgc">${g.ks.map(k => `<button data-k="${k}" class="${k === curWrite ? 'cur' : ''} ${S.writeDone[k] ? 'fin' : ''}">${qDisp(+k.split('-')[1])}</button>`).join('')}</div></div>`).join('');
     $('#wChips').querySelectorAll('button').forEach(b => b.onclick = () => { curWrite = b.dataset.k; renderWrite(); });
     const [p, q] = curWrite.split('-'), items = writeItems(curWrite), part = partialQ(p, q);
     if (!items.length) { $('#wBody').innerHTML = `<div class="empty">Chưa có phiếu chứa câu này.</div>`; return; }
