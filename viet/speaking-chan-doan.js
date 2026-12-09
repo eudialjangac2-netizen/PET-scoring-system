@@ -76,7 +76,7 @@
     var B = ((typeof window !== 'undefined' && window.SPEAKING_BANK) || globalThis.SPEAKING_BANK || {})[level] || {};
     if (!sp || !sp.evidence) return null;
     var items = sp.evidence.filter(function (k) { return B[k]; }).map(function (k) { return { k: k, c: crit(k), a: B[k][1], s: B[k][0], n: B[k][2], t: tier(k) }; });
-    var b = sp.bands || {}, areas = [];
+    var b = {}, areas = []; Object.keys(sp.bands || {}).forEach(function (c) { b[c] = Math.floor(sp.bands[c]); });   // band .5 (nửa điểm) tra ngân hàng nhận xét theo band nguyên bên dưới
     if (level === 'KET') ['GV', 'P', 'IC', 'GA'].forEach(function (c) {
       if (b[c] != null && b[c] <= 1 && !items.some(function (x) { return x.c === c && x.a; })) {
         var t = BAND1[c]; items.push({ k: 'BAND1-' + c, c: c, a: t[1], s: t[0], n: t[2], t: 1, band1: t[3] });
