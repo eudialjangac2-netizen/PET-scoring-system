@@ -2,7 +2,7 @@
  "id": "ielts-mt2",
  "level": "IELTS",
  "title": "IELTS Mock Test 2",
- "_ghi_chu": "Reading: câu 1–40 là Đề A; câu 101–140 là Đề B (số in trên phiếu B là 1–40). Đáp án dạng \"A/C\" = chấp nhận A hoặc C (câu chọn 2 đáp án, thứ tự tuỳ ý). Listening: câu 1–10 và 31–40 là câu viết (giáo viên xác nhận khi chấm), 11–30 là chọn chữ cái.",
+ "_ghi_chu": "Reading: câu 1–40 là Đề A; câu 101–140 là Đề B (số in trên phiếu B là 1–40). Đáp án dạng \"A/C\" = chấp nhận A hoặc C (câu chọn 2 đáp án, thứ tự tuỳ ý). Listening: câu 1–40 là Đề A; câu 101–140 là Đề B (số in trên phiếu B là 1–40). Trong mỗi đề, câu 1–10 và 31–40 là câu viết (giáo viên xác nhận khi chấm), 11–30 là chọn chữ cái.",
  "reading": {
   "1": "F",
   "2": "F",
@@ -217,6 +217,86 @@
   ],
   "40": [
    "plastic"
+  ],
+  "101": [
+   "Hebden"
+  ],
+  "102": [
+   "flat"
+  ],
+  "103": [
+   "4"
+  ],
+  "104": [
+   "January"
+  ],
+  "105": [
+   "week"
+  ],
+  "106": [
+   "Tuesday"
+  ],
+  "107": [
+   "fish"
+  ],
+  "108": [
+   "20"
+  ],
+  "109": [
+   "butter"
+  ],
+  "110": [
+   "text"
+  ],
+  "111": "B",
+  "112": "H",
+  "113": "I",
+  "114": "D",
+  "115": "F",
+  "116": "E",
+  "117": "B",
+  "118": "A",
+  "119": "B",
+  "120": "C",
+  "121": "C",
+  "122": "B",
+  "123": "B",
+  "124": "C",
+  "125": "A",
+  "126": "B",
+  "127": "B",
+  "128": "A",
+  "129": "D",
+  "130": "C",
+  "131": [
+   "coast"
+  ],
+  "132": [
+   "candle"
+  ],
+  "133": [
+   "stone"
+  ],
+  "134": [
+   "cement"
+  ],
+  "135": [
+   "monument"
+  ],
+  "136": [
+   "tide"
+  ],
+  "137": [
+   "lens"
+  ],
+  "138": [
+   "electricity"
+  ],
+  "139": [
+   "helicopter"
+  ],
+  "140": [
+   "keepers"
   ]
  },
  "loai": {
@@ -342,7 +422,47 @@
    "37": "Note Completion",
    "38": "Note Completion",
    "39": "Note Completion",
-   "40": "Note Completion"
+   "40": "Note Completion",
+   "101": "Note Completion",
+   "102": "Note Completion",
+   "103": "Note Completion",
+   "104": "Note Completion",
+   "105": "Note Completion",
+   "106": "Note Completion",
+   "107": "Note Completion",
+   "108": "Note Completion",
+   "109": "Note Completion",
+   "110": "Note Completion",
+   "111": "Matching",
+   "112": "Matching",
+   "113": "Matching",
+   "114": "Matching",
+   "115": "Matching",
+   "116": "Matching",
+   "117": "Multiple Choice (One Answer)",
+   "118": "Multiple Choice (One Answer)",
+   "119": "Multiple Choice (One Answer)",
+   "120": "Multiple Choice (One Answer)",
+   "121": "Multiple Choice (One Answer)",
+   "122": "Multiple Choice (One Answer)",
+   "123": "Multiple Choice (One Answer)",
+   "124": "Multiple Choice (One Answer)",
+   "125": "Multiple Choice (One Answer)",
+   "126": "Multiple Choice (One Answer)",
+   "127": "Matching",
+   "128": "Matching",
+   "129": "Matching",
+   "130": "Matching",
+   "131": "Note Completion",
+   "132": "Note Completion",
+   "133": "Note Completion",
+   "134": "Note Completion",
+   "135": "Note Completion",
+   "136": "Note Completion",
+   "137": "Note Completion",
+   "138": "Note Completion",
+   "139": "Note Completion",
+   "140": "Note Completion"
   }
  }
 }
