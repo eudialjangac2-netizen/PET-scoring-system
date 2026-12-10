@@ -36,8 +36,14 @@
     return rows.slice(1).filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); })
       .map(function (r) { var o = {}; head.forEach(function (h, i) { o[h] = r[i] == null ? '' : String(r[i]).trim(); }); return o; });
   }
-  // -> [{id, name, cls, skill, testId, ts, tsMs, violations, items:[[q, part, given, correct, earned]]}]  (mỗi học sinh + kỹ năng: lần nộp mới nhất)
-  function build(sheets) {
+  function pad(n) { return (+n < 10 ? '0' : '') + +n; }
+  function fmtTs(d) { // ô ngày giờ trong file .xlsx (giờ của sheet nằm ở phần UTC)
+    return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
+  }
+  function dayOf(ts) { var m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(ts || ''); return m ? pad(m[1]) + '/' + pad(m[2]) + '/' + m[3] : String(ts || '').slice(0, 10); }
+  function lineKey(testId, skill, ts) { return testId + '|' + skill + '|' + dayOf(ts); }
+  // mọi lần nộp: [{id, name, cls, skill, testId, ts, tsMs, violations, items:[[q, part, given, correct, earned]]}]
+  function submissions(sheets) {
     var vio = {}, recs = {};
     objs(sheets.res).forEach(function (r) {
       var k = (r['STUDENT ID'] || '').toUpperCase() + '|' + r['TEST ID'];
@@ -51,9 +57,55 @@
       var m = /^(\d+(?:\.\d+)?)/.exec(r['POINTS'] || '');
       rec.items.push([parseInt(r['QUESTION'], 10), parseInt(r['PART'], 10), r['GIVEN ANSWER'] || '', r['CORRECT ANSWER'] || '', m ? parseFloat(m[1]) : 0]);
     });
+    return Object.keys(recs).map(function (k) { return recs[k]; });
+  }
+  // Một sheet chứa bài của mọi đợt Mock, nên giáo viên phải chọn "dòng" (mã đề + kỹ năng + ngày nộp) trước khi nhập.
+  function lines(sheets, inClass) {
+    var out = {};
+    submissions(sheets).forEach(function (r) {
+      if (!inClass(r.id)) return;
+      var key = lineKey(r.testId, r.skill, r.ts);
+      var l = out[key] = out[key] || { key: key, testId: r.testId, skill: r.skill, day: dayOf(r.ts), ids: {} };
+      l.ids[r.id] = 1;
+    });
+    var ms = function (l) { return tsMs(l.day + ' 00:00'); };
+    return Object.keys(out).map(function (k) { var l = out[k]; l.count = Object.keys(l.ids).length; delete l.ids; return l; })
+      .sort(function (a, b) { return ms(b) - ms(a) || a.testId.localeCompare(b.testId) || a.skill.localeCompare(b.skill); });
+  }
+  // chỉ lấy các dòng được chọn; mỗi học sinh + kỹ năng giữ lần nộp mới nhất trong các dòng đó
+  function build(sheets, picked) {
     var latest = {};
-    Object.keys(recs).forEach(function (k) { var r = recs[k], g = r.id + '|' + r.skill; if (!latest[g] || r.tsMs > latest[g].tsMs) latest[g] = r; });
+    submissions(sheets).forEach(function (r) {
+      if ((picked || []).indexOf(lineKey(r.testId, r.skill, r.ts)) < 0) return;
+      var g = r.id + '|' + r.skill;
+      if (!latest[g] || r.tsMs > latest[g].tsMs) latest[g] = r;
+    });
     return Object.keys(latest).map(function (k) { return latest[k]; });
   }
-  return { parseCSV: parseCSV, sheetId: sheetId, fetchSheet: fetchSheet, build: build, tsMs: tsMs };
+  var SKILLS = ['reading', 'listening'];
+  // Lần nhập mới thay hết bài máy cũ của phiên. Học sinh bị bỏ bài giữ bản ghi rỗng có giờ mới,
+  // để việc bỏ được đồng bộ lên Google Sheet và bản cũ không quay lại.
+  // fresh: [{key, rec}] -> { next, lost: [{key, skill}] }
+  function replace(prev, fresh, now) {
+    var next = {}, lost = [];
+    Object.keys(prev || {}).forEach(function (k) { next[k] = prev[k].reading || prev[k].listening ? { at: now } : prev[k]; });
+    fresh.forEach(function (f) {
+      var o = next[f.key];
+      if (!o || o.at !== now) o = next[f.key] = { at: now };
+      o[f.rec.skill] = { testId: f.rec.testId, ts: f.rec.ts, items: f.rec.items };
+      o.violations = Math.max(o.violations || 0, f.rec.violations || 0);
+    });
+    Object.keys(prev || {}).forEach(function (k) { SKILLS.forEach(function (s) { if (prev[k][s] && !next[k][s]) lost.push({ key: k, skill: s }); }); });
+    return { next: next, lost: lost };
+  }
+  // các dòng đã chọn ở lần nhập trước (chỉ bài nhập bằng cách chọn dòng mới có "at"), để tick sẵn
+  function pickedBefore(online) {
+    var seen = {};
+    Object.keys(online || {}).forEach(function (k) {
+      var o = online[k];
+      if (o.at) SKILLS.forEach(function (s) { if (o[s]) seen[lineKey(o[s].testId, s, o[s].ts)] = 1; });
+    });
+    return Object.keys(seen);
+  }
+  return { parseCSV: parseCSV, sheetId: sheetId, fetchSheet: fetchSheet, lines: lines, build: build, replace: replace, pickedBefore: pickedBefore, fmtTs: fmtTs, tsMs: tsMs };
 });

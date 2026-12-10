@@ -272,7 +272,7 @@
     for (const sec of L.phan) header.push(`${sec.ten} /${secMax(S.level, sec)}`, ...(isDaily() ? [`${sec.ten} %`] : [`${sec.ten} thang`, `${sec.ten} CEFR`]),
       ...partsOf(S.level, sec).map(([p, n]) => `${sec.viet} Part ${p} (/${n})`));
     header.push(...(hasWriting() ? WR_COLS : []), ...(hasSpeaking() ? spColsOf() : []), ...(isDaily() ? [] : OV_COLS), 'Số câu tô không chuẩn', 'Ghi chú', ...CM_COLS, ...PAPERS.map(p => `Chi tiết ${p === 'reading' ? 'Reading' : 'Listening'}`), ...detCols());   // cột chi tiết Writing / Speaking đặt CUỐI: mọi tab có cùng thứ tự
-    const rows = results().filter(r => r.any).map(r => {
+    const rows = results().filter(r => r.any || r.cleared).map(r => {
       const o = { 'Khoá': `${S.test}|${S.cls}|${r.s.code}${isDaily() ? '|' + S.label : ''}`, 'Loại': isDaily() ? 'Hằng ngày' + (S.label ? ' · ' + S.label : '') : 'Mock', ...(isDaily() ? {} : { 'Đợt Mock': S.dot }), 'Đề': S.testTitle, 'Lớp Cambridge': S.cls, 'Mã HS': r.s.code, 'Họ tên': r.s.name, 'Lớp': r.s.vh };
       for (const sec of L.phan) {
         const g = r.secs[sec.id], ok = g && !g.incomplete;
@@ -396,7 +396,7 @@
     for (const key of keys) {
       for (const pk of Object.keys(S.sheets[key] || {})) add(key, 'sheet:' + pk, +S.sheets[key][pk].at || 1);
       add(key, 'writing', +((S.writing || {})[key] || {}).at || 1); add(key, 'speaking', +((S.speaking || {})[key] || {}).at || 1);
-      add(key, 'online', 1, true); add(key, 'cm', +(S.cmAt || {})[key] || 0, true);
+      add(key, 'online', +((S.online || {})[key] || {}).at || 1); add(key, 'cm', +(S.cmAt || {})[key] || 0, true);
     }
     for (const [k, ts] of Object.entries(S.cloudGone || {})) {   // phiếu đã chuyển sang học sinh khác: gửi dấu "đã chuyển" để máy khác không giữ bản cũ
       const [key, part] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
@@ -1284,7 +1284,8 @@
         for (const q of qs) { const sh = st[QMAP[S.level][p][q].page]; r.items[p].push(sh ? gradeQ(p, q, sh) : null); }
       }
       const on = (S.online || {})[s.key];
-      if (on) {
+      r.cleared = !!on && !on.reading && !on.listening;   // đã bỏ bài máy: vẫn gửi dòng lên Sheet để ghi đè điểm cũ
+      if (on && !r.cleared) {
         r.any = true; r.violations = on.violations || 0;
         for (const p of PAPERS) if (on[p]) r.items[p] = Object.keys(QMAP[S.level][p]).map(Number).sort((a, b) => a - b).map(q => onlineItem(p, q, on[p]));
       }
@@ -1657,23 +1658,22 @@
     for (const f of files) {
       if (/\.csv$/i.test(f.name)) { const t = await f.text(); raw = window.OnlineImport.parseCSV(t); continue; }
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
-      const tab = n => { const ws = wb.worksheets.find(w => w.name.trim().toLowerCase() === n); if (!ws) return null; const rows = []; ws.eachRow(r => rows.push(r.values.slice(1).map(v => String(v?.text ?? v?.result ?? v ?? '').trim()))); return rows; };
+      const tab = n => { const ws = wb.worksheets.find(w => w.name.trim().toLowerCase() === n); if (!ws) return null; const rows = []; ws.eachRow(r => rows.push(r.values.slice(1).map(v => { const x = v?.text ?? v?.result ?? v; return x instanceof Date ? window.OnlineImport.fmtTs(x) : String(x ?? '').trim(); }))); return rows; };
       raw = tab('raw answers') || raw; res = tab('fce results') || res;
     }
     if (!raw) throw new Error('Không thấy tab "Raw Answers" trong file.');
     return { raw, res };
   }
-  function applyOnline(sheets) {
-    const recs = window.OnlineImport.build(sheets), stu = students(), miss = new Set(); let n = 0;
-    S.online = S.online || {};
-    for (const r of recs) {
-      const k6 = keyOf(r.id), s = stu.find(x => x.code.toUpperCase() === r.id || (k6.length === 6 && x.key === k6));
-      if (!s) { miss.add(`${r.id} (${r.name})`); continue; }
-      const o = S.online[s.key] = S.online[s.key] || {};
-      o[r.skill] = { testId: r.testId, ts: r.ts, items: r.items };
-      o.violations = Math.max(o.violations || 0, r.violations || 0); n++;
+  const onlineStu = id => { const k6 = keyOf(id); return students().find(x => x.code.toUpperCase() === id || (k6.length === 6 && x.key === k6)); };
+  // Chỉ lấy các dòng (mã đề + kỹ năng + ngày nộp) giáo viên tick, và thay hết bài máy đã lấy trước đó: sheet chứa bài của
+  // mọi đợt Mock, lấy "bài mới nhất" sẽ kéo điểm đợt trước vào đợt này khi lớp chưa thi một kỹ năng.
+  function applyOnline(sheets, picked) {
+    const fresh = [], miss = new Set();
+    for (const r of window.OnlineImport.build(sheets, picked)) {
+      const s = onlineStu(r.id);
+      if (s) fresh.push({ key: s.key, rec: r }); else miss.add(`${r.id} (${r.name})`);
     }
-    save(); return { n, miss: [...miss] };
+    return { ...window.OnlineImport.replace(S.online || {}, fresh, Date.now()), n: fresh.length, miss: [...miss] };
   }
   function renderOnline() {
     const box = $('#onBox'); S.online = S.online || {};
@@ -1681,12 +1681,26 @@
     box.innerHTML = `<div class="row"><input id="onUrl" style="flex:1;min-width:240px" placeholder="Dán link Google Sheet kết quả" value="${esc(lsGet('omr-online-url', ''))}">
         <button class="btn primary" id="onFetch">Lấy từ Google Sheet</button></div>
       <div class="row" style="margin-top:8px"><label class="btn">Hoặc chọn file .xlsx / .csv<input type="file" id="onFile" accept=".xlsx,.csv" hidden multiple></label></div>
-      <div id="onMsg" class="notice info" hidden></div><div id="onTbl"></div>`;
+      <div id="onMsg" class="notice info" hidden></div><div id="onPick"></div><div id="onTbl"></div>`;
     const msg = (t, bad) => { const m = $('#onMsg'); m.hidden = !t; m.className = 'notice ' + (bad ? 'warn' : 'info'); m.textContent = t || ''; };
+    const SKILL_NAME = { reading: 'Reading + UoE', listening: 'Listening' };
     const done = sheets => {
-      const { n, miss } = applyOnline(sheets);
-      msg(`Đã nhập ${n} bài làm.` + (miss.length ? ` Không khớp học sinh trong lớp: ${miss.join(', ')}.` : ''), miss.length && !n);
-      table();
+      const lines = window.OnlineImport.lines(sheets, id => !!onlineStu(id)), before = new Set(window.OnlineImport.pickedBefore(S.online));
+      if (!lines.length) { $('#onPick').innerHTML = ''; return msg('Không thấy bài làm nào của học sinh lớp này.', true); }
+      msg('');
+      $('#onPick').innerHTML = `<div class="card" style="margin-top:12px"><b>Tick đúng bài của ${isDaily() ? 'lần chấm này' : 'Mock ' + esc(S.dot)}</b>
+        <p class="hint" style="margin:6px 0">App chỉ lấy các dòng được tick và thay hết bài làm máy đã lấy trước đó. Kỹ năng lớp chưa thi thì đừng tick, điểm sẽ để trống.</p>
+        ${lines.map((l, i) => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" data-line="${i}" style="width:auto;margin:0"${before.has(l.key) ? ' checked' : ''}><span><b>${SKILL_NAME[l.skill]}</b> · ${esc(l.testId)} · nộp ngày ${esc(l.day)} · ${l.count} học sinh</span></label>`).join('')}
+        <button class="btn primary" id="onApply" style="margin-top:8px">Nhập các bài đã tick</button></div>`;
+      $('#onApply').onclick = () => {
+        const picked = [...$('#onPick').querySelectorAll('[data-line]:checked')].map(c => lines[+c.dataset.line].key);
+        if (!picked.length) return msg('Chưa tick dòng nào.', true);
+        const r = applyOnline(sheets, picked);
+        const gone = Object.keys(SKILL_NAME).map(k => [SKILL_NAME[k], r.lost.filter(x => x.skill === k).length]).filter(x => x[1]);
+        if (gone.length && !confirm(`Bài đã lấy trước đó sẽ bị bỏ vì không có trong các dòng được tick: ${gone.map(([ten, n]) => `${n} bài ${ten}`).join(', ')}. Tiếp tục?`)) return;
+        S.online = r.next; save(); $('#onPick').innerHTML = ''; table();
+        msg(`Đã nhập ${r.n} bài làm.` + (r.miss.length ? ` Không khớp học sinh trong lớp: ${r.miss.join(', ')}.` : ''), r.miss.length && !r.n);
+      };
     };
     $('#onFetch').onclick = async () => {
       const u = $('#onUrl').value.trim(); if (!u) return msg('Hãy dán link Google Sheet.', true);
@@ -1702,7 +1716,7 @@
           <td>${o.reading || o.listening ? `<button class="btn sm" data-del="${esc(s.key)}">Xoá</button>` : ''}</td></tr>`;
       };
       $('#onTbl').innerHTML = `<div class="tablewrap"><table style="margin-top:12px"><thead><tr><th>Mã</th><th>Họ tên</th><th>Reading + UoE</th><th>Listening</th><th>Vi phạm</th><th></th></tr></thead><tbody>${students().map(row).join('')}</tbody></table></div>`;
-      $('#onTbl').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { delete S.online[b.dataset.del]; save(); table(); });
+      $('#onTbl').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { S.online[b.dataset.del] = { at: Date.now() }; save(); table(); });   // giữ bản ghi rỗng để bản cũ trên Google Sheet không quay lại
     }
     table();
   }
@@ -1806,11 +1820,11 @@
       const dst = (S.sheets[key] ||= {});
       for (const [pk, sh] of Object.entries(pages)) dst[pk] = take(dst[pk], sh, old => { if (old && old.pgk) idb.del(old.pgk).catch(() => {}); });
     }
-    for (const f of ['writing', 'speaking']) {
+    for (const f of ['writing', 'speaking', 'online']) {
       S[f] = S[f] || {};
       for (const [key, v] of Object.entries(inc[f] || {})) { if (!inRoster(key)) { st.skip++; continue; } S[f][key] = take(S[f][key], v); }
     }
-    for (const f of ['comments', 'priorities', 'pick', 'online']) {
+    for (const f of ['comments', 'priorities', 'pick']) {
       S[f] = S[f] || {};
       for (const [key, v] of Object.entries(inc[f] || {})) if (inRoster(key) && S[f][key] === undefined) S[f][key] = v;
     }
