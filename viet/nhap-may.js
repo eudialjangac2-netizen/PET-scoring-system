@@ -1,6 +1,8 @@
 /* Nhập bài làm FCE trên máy (Google Sheet "FCE RUBY MOCK TESTS RESULTS") thay cho quét phiếu giấy.
    Đọc 2 tab: "Raw Answers" (từng câu) và "FCE Results" (tổng từng học sinh, có cột VI PHẠM).
-   Lưu ý: TIMESTAMP trong sheet là giờ NỘP BÀI (mọi câu của một lần nộp cùng một giờ), không phải giờ làm từng câu. */
+   Lưu ý: TIMESTAMP trong sheet là giờ NỘP BÀI (mọi câu của một lần nộp cùng một giờ), không phải giờ làm từng câu.
+   Hai cách chọn bài: (1) chọn đợt theo cột ROUND của tab "FCE Results" (rounds / buildRound, cách chính, ghép đúng như sheet);
+   (2) tick từng dòng (lines / build, cách cũ, dùng khi sheet không có cột ROUND). */
 (function (root, f) { if (typeof module === 'object' && module.exports) module.exports = f(); else root.OnlineImport = f(); })(typeof window !== 'undefined' ? window : this, function () {
   function parseCSV(t) {
     var rows = [], row = [], cur = '', q = false, i = 0;
@@ -82,6 +84,89 @@
     });
     return Object.keys(latest).map(function (k) { return latest[k]; });
   }
+  // ---------- chọn theo cột ROUND của tab "FCE Results" ----------
+  // Tab "FCE Results" là bảng điểm nền tảng đã chốt cho từng đợt: mỗi học sinh một dòng có ROUND (vd "Mock Test 2"), mã đề Reading (READ TEST),
+  // mã đề Listening (LISTEN TEST) và điểm từng Part. Riêng Use of English có thể lấy từ BÀI LÀM LẠI (Mock 2: mock2_uoeretest_A/B/C): bài này nằm trong
+  // Raw Answers với SKILL = reading, chỉ có Part 2-4, nộp sau bài gốc. Nếu chỉ lấy "bài mới nhất" thì bài làm lại đè mất Reading gốc (thiếu trang).
+  // Vì vậy mỗi nhóm Part được lấy đúng bài có điểm từng Part khớp với sheet; không khớp thì lấy bài gốc mới nhất và báo lại.
+  var COLS = {
+    reading: [['REA P1', 1], ['REA P5', 5], ['REA P6', 6], ['REA P7', 7]],
+    uoe: [['UOE P2', 2], ['UOE P3', 3], ['UOE P4', 4]],
+    listening: [['LIS P1', 1], ['LIS P2', 2], ['LIS P3', 3], ['LIS P4', 4]]
+  };
+  function numOf(v) { v = String(v == null ? '' : v).trim(); return v !== '' && isFinite(+v) ? +v : null; }
+  function wantOf(row, cols) { // điểm từng Part trong sheet; null nếu cả nhóm để trống (học sinh chưa thi)
+    var v = cols.map(function (c) { return numOf(row[c[0]]); });
+    return v.every(function (x) { return x === null; }) ? null : v.map(function (x) { return x || 0; });
+  }
+  function hasScore(row) { return !!(wantOf(row, COLS.reading) || wantOf(row, COLS.uoe) || wantOf(row, COLS.listening)); }
+  function idOf(r) { return (r['STUDENT ID'] || '').toUpperCase().replace(/\s/g, ''); }
+  function partSums(rec) { var s = {}; rec.items.forEach(function (it) { s[it[1]] = (s[it[1]] || 0) + it[4]; }); return s; }
+  function matches(rec, cols, want) { var s = partSums(rec); return cols.every(function (c, i) { return (s[c[1]] || 0) === want[i]; }); }
+  function partsOnly(rec, cols) { var ok = {}; cols.forEach(function (c) { ok[c[1]] = 1; }); return rec.items.every(function (it) { return ok[it[1]]; }); }
+  function pickItems(rec, cols) { var ok = {}; cols.forEach(function (c) { ok[c[1]] = 1; }); return rec.items.filter(function (it) { return ok[it[1]]; }); }
+  function latestFirst(a, b) { return b.tsMs - a.tsMs; }
+  // mỗi học sinh một dòng trong đợt (dòng có điểm, mới nhất)
+  function roundRows(sheets, round) {
+    var out = {};
+    objs(sheets.res).forEach(function (r) {
+      if ((r['ROUND'] || '') !== round || !hasScore(r)) return;
+      var id = idOf(r); if (!id) return;
+      if (!out[id] || tsMs(r['TIMESTAMP']) >= tsMs(out[id]['TIMESTAMP'])) out[id] = r;
+    });
+    return out;
+  }
+  // các đợt có điểm của lớp: [{round, count}] (dòng chỉ có Writing, vd "Mock Test 2 - Retake ...", không tính)
+  function rounds(sheets, inClass) {
+    var seen = {};
+    objs(sheets.res).forEach(function (r) {
+      var rd = r['ROUND']; if (!rd || !hasScore(r)) return;
+      var id = idOf(r); if (!id || (inClass && !inClass(id))) return;
+      (seen[rd] = seen[rd] || {})[id] = 1;
+    });
+    return Object.keys(seen).map(function (k) { return { round: k, count: Object.keys(seen[k]).length }; })
+      .sort(function (a, b) { return a.round.localeCompare(b.round, 'vi', { numeric: true }); });
+  }
+  // recs: cùng dạng build() (thêm rec.uoe nếu Use of English lấy từ bài làm lại); notes: [{id, name, text}] những chỗ giáo viên cần xem lại
+  function buildRound(sheets, round, inClass) {
+    var rows = roundRows(sheets, round), mine = {}, recs = [], notes = [], retest = 0;
+    submissions(sheets).forEach(function (s) { (mine[s.id] = mine[s.id] || []).push(s); });
+    Object.keys(rows).forEach(function (id) {
+      if (inClass && !inClass(id)) return;
+      var row = rows[id], all = mine[id] || [], name = row['HỌ VÀ TÊN'] || id, vio = parseInt(row['VI PHẠM'], 10) || 0;
+      var note = function (t) { notes.push({ id: id, name: name, text: t }); };
+      var wr = wantOf(row, COLS.reading), wu = wantOf(row, COLS.uoe), wl = wantOf(row, COLS.listening);
+      if (wr || wu) {
+        var test = row['READ TEST'], base = all.filter(function (s) { return s.skill === 'reading' && s.testId === test; }).sort(latestFirst);
+        var b = (wr && base.filter(function (s) { return matches(s, COLS.reading, wr); })[0]) || base[0];
+        if (!b) note('Sheet có điểm Reading' + (test ? ' (đề ' + test + ')' : '') + ' nhưng không thấy bài làm trong Raw Answers.');
+        else {
+          if (wr && !matches(b, COLS.reading, wr)) note('Điểm Reading trong sheet không khớp bài làm của đề ' + test + ' (lấy bài mới nhất).');
+          var u = b;
+          if (wu) {
+            var cand = all.filter(function (s) { return s.skill === 'reading' && (s === b || (s.tsMs > b.tsMs && partsOnly(s, COLS.uoe))); }).sort(latestFirst);
+            u = cand.filter(function (s) { return matches(s, COLS.uoe, wu); })[0];
+            if (!u) { u = b; note('Điểm Use of English trong sheet không khớp bài gốc và không thấy bài làm lại nào khớp (đang lấy bài gốc ' + b.testId + ').'); }
+          }
+          var rec = { id: id, name: b.name, cls: b.cls, skill: 'reading', testId: b.testId, ts: b.ts, tsMs: b.tsMs, violations: vio,
+            items: pickItems(b, COLS.reading).concat(pickItems(u, COLS.uoe)) };
+          if (u !== b) { rec.uoe = { testId: u.testId, ts: u.ts }; retest++; }
+          recs.push(rec);
+        }
+      }
+      if (wl) {
+        var lt = row['LISTEN TEST'], ls = all.filter(function (s) { return s.skill === 'listening' && s.testId === lt; }).sort(latestFirst);
+        var l = ls.filter(function (s) { return matches(s, COLS.listening, wl); })[0] || ls[0];
+        if (!l) note('Sheet có điểm Listening' + (lt ? ' (đề ' + lt + ')' : '') + ' nhưng không thấy bài làm trong Raw Answers.');
+        else {
+          if (!matches(l, COLS.listening, wl)) note('Điểm Listening trong sheet không khớp bài làm của đề ' + lt + ' (lấy bài mới nhất).');
+          recs.push({ id: id, name: l.name, cls: l.cls, skill: 'listening', testId: l.testId, ts: l.ts, tsMs: l.tsMs, violations: vio, items: l.items });
+        }
+      }
+    });
+    return { recs: recs, notes: notes, retest: retest };
+  }
+
   var SKILLS = ['reading', 'listening'];
   // Lần nhập mới thay hết bài máy cũ của phiên. Học sinh bị bỏ bài giữ bản ghi rỗng có giờ mới,
   // để việc bỏ được đồng bộ lên Google Sheet và bản cũ không quay lại.
@@ -93,6 +178,7 @@
       var o = next[f.key];
       if (!o || o.at !== now) o = next[f.key] = { at: now };
       o[f.rec.skill] = { testId: f.rec.testId, ts: f.rec.ts, items: f.rec.items };
+      if (f.rec.uoe) o[f.rec.skill].uoe = f.rec.uoe;   // Use of English lấy từ bài làm lại (khác đề gốc)
       o.violations = Math.max(o.violations || 0, f.rec.violations || 0);
     });
     Object.keys(prev || {}).forEach(function (k) { SKILLS.forEach(function (s) { if (prev[k][s] && !next[k][s]) lost.push({ key: k, skill: s }); }); });
@@ -107,5 +193,5 @@
     });
     return Object.keys(seen);
   }
-  return { parseCSV: parseCSV, sheetId: sheetId, fetchSheet: fetchSheet, lines: lines, build: build, replace: replace, pickedBefore: pickedBefore, fmtTs: fmtTs, tsMs: tsMs };
+  return { parseCSV: parseCSV, sheetId: sheetId, fetchSheet: fetchSheet, lines: lines, build: build, rounds: rounds, buildRound: buildRound, replace: replace, pickedBefore: pickedBefore, fmtTs: fmtTs, tsMs: tsMs };
 });

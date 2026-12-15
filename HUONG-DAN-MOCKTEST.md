@@ -78,7 +78,7 @@ Khi lớp 7/2 làm đề 11 như **bài luyện**, giáo viên chọn **Bài hà
 4. **Câu viết:** chấm câu điền. Ô nào đổi sang "sai" thì chọn **lý do** (sai chính tả, sai dạng từ…).
 5. **Writing:** dán hoặc tải JSON do skill chấm Writing xuất ra.
 6. **Speaking:** nhập hoặc quét phiếu Speaking (band từng tiêu chí).
-7. **Bài làm máy** (FCE, nếu có): lấy bài làm trên máy từ Google Sheet hoặc file, rồi **tick đúng dòng của đợt đang chấm** (mã đề, kỹ năng, ngày nộp). Kỹ năng lớp chưa thi thì không tick.
+7. **Bài làm máy** (FCE, nếu có): lấy bài làm trên máy từ Google Sheet hoặc file, rồi **chọn đợt theo cột ROUND** của tab "FCE Results" (vd `Mock Test 2`; app tự chọn sẵn đợt khớp với Đợt Mock ở bước 1) và bấm "Nhập đợt này". App ghép đúng như sheet: Reading theo đề ở cột READ TEST, Use of English theo bài làm lại nếu có, Listening theo cột LISTEN TEST. Chỉ khi sheet không có cột ROUND mới dùng mục "Cách cũ" và tick từng dòng (mã đề, kỹ năng, ngày nộp); khi đó đừng tick cùng lúc bài gốc và bài Use of English làm lại.
 8. **Kết quả:** xem bảng, tải Excel hoặc CSV, bấm **Phiếu** ở từng dòng để xuất phiếu báo điểm.
 
 Kết quả tự đồng bộ lên Google Sheet (tab **Kết quả**) sau mỗi lần chấm.

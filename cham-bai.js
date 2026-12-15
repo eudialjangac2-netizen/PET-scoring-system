@@ -1,7 +1,7 @@
 /* cham-bai.js — app chấm phiếu Cambridge KET / PET / FCE (Ruby School) */
 (function () {
   'use strict';
-  const APP_VERSION = '02/10/2026 — thêm Speaking (KET · PET · FCE), chế độ Mock / Bài hàng ngày, lý do câu điền sai';
+  const APP_VERSION = '15/12/2026 — bước 7 chọn đợt theo cột ROUND, ghép Use of English làm lại';
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PAPERS = ['reading', 'listening'];
@@ -1685,21 +1685,51 @@
     const msg = (t, bad) => { const m = $('#onMsg'); m.hidden = !t; m.className = 'notice ' + (bad ? 'warn' : 'info'); m.textContent = t || ''; };
     const SKILL_NAME = { reading: 'Reading + UoE', listening: 'Listening' };
     const done = sheets => {
-      const lines = window.OnlineImport.lines(sheets, id => !!onlineStu(id)), before = new Set(window.OnlineImport.pickedBefore(S.online));
+      const OI = window.OnlineImport, inCls = id => !!onlineStu(id);
+      const lines = OI.lines(sheets, inCls), before = new Set(OI.pickedBefore(S.online)), rounds = OI.rounds(sheets, inCls);
       if (!lines.length) { $('#onPick').innerHTML = ''; return msg('Không thấy bài làm nào của học sinh lớp này.', true); }
       msg('');
-      $('#onPick').innerHTML = `<div class="card" style="margin-top:12px"><b>Tick đúng bài của ${isDaily() ? 'lần chấm này' : 'Mock ' + esc(S.dot)}</b>
-        <p class="hint" style="margin:6px 0">App chỉ lấy các dòng được tick và thay hết bài làm máy đã lấy trước đó. Kỹ năng lớp chưa thi thì đừng tick, điểm sẽ để trống.</p>
+      // cách chính: chọn đợt theo cột ROUND của tab "FCE Results"; app ghép Reading, Use of English (kể cả bài làm lại) và Listening đúng như sheet
+      const wantRound = 'Mock Test ' + S.dot, defRound = (rounds.find(x => x.round === wantRound) || rounds[rounds.length - 1] || {}).round;
+      const roundCard = rounds.length ? `<div class="card" style="margin-top:12px"><b>Chọn đợt theo cột ROUND của sheet</b>
+        <p class="hint" style="margin:6px 0">App lấy điểm đúng như tab "FCE Results": Reading theo đề ở cột READ TEST, Use of English theo bài làm lại nếu có (khớp điểm trong sheet), Listening theo cột LISTEN TEST. Không cần tick từng bài. Nhập đợt mới sẽ thay hết bài làm máy đã lấy trước đó.</p>
+        <select id="onRound" style="max-width:100%">${rounds.map(x => `<option value="${esc(x.round)}"${x.round === defRound ? ' selected' : ''}>${esc(x.round)} · ${x.count} học sinh của lớp có điểm</option>`).join('')}</select>
+        <div id="onRoundInfo" class="hint" style="margin:8px 0"></div>
+        <button class="btn primary" id="onRoundApply">Nhập đợt này</button></div>` : '';
+      const lineCard = `<div class="card" style="margin-top:12px"><b>Tick đúng bài của ${isDaily() ? 'lần chấm này' : 'Mock ' + esc(S.dot)}</b>
+        <p class="hint" style="margin:6px 0">App chỉ lấy các dòng được tick và thay hết bài làm máy đã lấy trước đó. Kỹ năng lớp chưa thi thì đừng tick, điểm sẽ để trống. <b>Lưu ý:</b> đừng tick cùng lúc bài gốc và bài Use of English làm lại của cùng một kỹ năng (bài làm lại chỉ có Part 2-4 và sẽ đè mất Reading); hãy dùng cách chọn theo ROUND ở trên.</p>
         ${lines.map((l, i) => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" data-line="${i}" style="width:auto;margin:0"${before.has(l.key) ? ' checked' : ''}><span><b>${SKILL_NAME[l.skill]}</b> · ${esc(l.testId)} · nộp ngày ${esc(l.day)} · ${l.count} học sinh</span></label>`).join('')}
         <button class="btn primary" id="onApply" style="margin-top:8px">Nhập các bài đã tick</button></div>`;
+      $('#onPick').innerHTML = rounds.length ? roundCard + `<details style="margin-top:12px"><summary>Cách cũ: tick từng bài (dùng khi sheet không có cột ROUND)</summary>${lineCard}</details>` : lineCard;
+      const finish = (r, text, bad) => {
+        const gone = Object.keys(SKILL_NAME).map(k => [SKILL_NAME[k], r.lost.filter(x => x.skill === k).length]).filter(x => x[1]);
+        if (gone.length && !confirm(`Bài đã lấy trước đó sẽ bị bỏ vì không có trong lần nhập này: ${gone.map(([ten, n]) => `${n} bài ${ten}`).join(', ')}. Tiếp tục?`)) return;
+        S.online = r.next; save(); $('#onPick').innerHTML = ''; table(); msg(text, bad);
+      };
+      if (rounds.length) {
+        const roundBuild = () => OI.buildRound(sheets, $('#onRound').value, inCls);
+        const showInfo = () => {
+          const b = roundBuild(), got = new Set(b.recs.map(x => (onlineStu(x.id) || {}).key));
+          const nR = b.recs.filter(x => x.skill === 'reading').length, nL = b.recs.filter(x => x.skill === 'listening').length;
+          const absent = students().filter(s => !got.has(s.key)).length;
+          $('#onRoundInfo').innerHTML = `Sẽ nhập: <b>${nR}</b> bài Reading + UoE (trong đó <b>${b.retest}</b> bài có Use of English làm lại), <b>${nL}</b> bài Listening.` +
+            (absent ? ` Lớp có <b>${absent}</b> học sinh chưa có điểm trong đợt này.` : '') +
+            (b.notes.length ? `<br><span style="color:#B45309">Cần xem lại (${b.notes.length}): ${b.notes.slice(0, 6).map(n => esc(n.name + ': ' + n.text)).join(' · ')}${b.notes.length > 6 ? ' …' : ''}</span>` : '');
+        };
+        $('#onRound').onchange = showInfo; showInfo();
+        $('#onRoundApply').onclick = () => {
+          const b = roundBuild(), fresh = [], miss = new Set();
+          for (const r of b.recs) { const st = onlineStu(r.id); if (st) fresh.push({ key: st.key, rec: r }); else miss.add(`${r.id} (${r.name})`); }
+          if (!fresh.length) return msg('Đợt này không có bài làm nào của học sinh lớp này.', true);
+          const r = { ...OI.replace(S.online || {}, fresh, Date.now()), n: fresh.length };
+          finish(r, `Đã nhập ${r.n} bài làm của "${$('#onRound').value}" (${b.retest} bài Use of English làm lại đã ghép).` + (b.notes.length ? ` Có ${b.notes.length} chỗ cần xem lại: ${b.notes.slice(0, 4).map(n => n.name + ': ' + n.text).join(' · ')}` : ''), !!b.notes.length);
+        };
+      }
       $('#onApply').onclick = () => {
         const picked = [...$('#onPick').querySelectorAll('[data-line]:checked')].map(c => lines[+c.dataset.line].key);
         if (!picked.length) return msg('Chưa tick dòng nào.', true);
         const r = applyOnline(sheets, picked);
-        const gone = Object.keys(SKILL_NAME).map(k => [SKILL_NAME[k], r.lost.filter(x => x.skill === k).length]).filter(x => x[1]);
-        if (gone.length && !confirm(`Bài đã lấy trước đó sẽ bị bỏ vì không có trong các dòng được tick: ${gone.map(([ten, n]) => `${n} bài ${ten}`).join(', ')}. Tiếp tục?`)) return;
-        S.online = r.next; save(); $('#onPick').innerHTML = ''; table();
-        msg(`Đã nhập ${r.n} bài làm.` + (r.miss.length ? ` Không khớp học sinh trong lớp: ${r.miss.join(', ')}.` : ''), r.miss.length && !r.n);
+        finish(r, `Đã nhập ${r.n} bài làm.` + (r.miss.length ? ` Không khớp học sinh trong lớp: ${r.miss.join(', ')}.` : ''), r.miss.length && !r.n);
       };
     };
     $('#onFetch').onclick = async () => {
@@ -1711,7 +1741,7 @@
     $('#onFile').onchange = async e => { try { msg('Đang đọc file...'); done(await onlineFromFiles([...e.target.files])); } catch (err) { msg(err.message, true); } e.target.value = ''; };
     function table() {
       const row = s => {
-        const o = S.online[s.key] || {}, c = p => o[p] ? `${esc(o[p].testId)}<br><small>nộp ${esc(o[p].ts)}</small>` : '—';
+        const o = S.online[s.key] || {}, c = p => o[p] ? `${esc(o[p].testId)}<br><small>nộp ${esc(o[p].ts)}</small>${o[p].uoe ? `<br><small>UoE làm lại: ${esc(o[p].uoe.testId)}, ${esc(o[p].uoe.ts)}</small>` : ''}` : '—';
         return `<tr><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${c('reading')}</td><td>${c('listening')}</td><td class="num">${o.violations || ''}</td>
           <td>${o.reading || o.listening ? `<button class="btn sm" data-del="${esc(s.key)}">Xoá</button>` : ''}</td></tr>`;
       };
