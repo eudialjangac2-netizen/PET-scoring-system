@@ -106,8 +106,13 @@
 
 .pt-cm p, .pt-pr3 li { white-space: pre-line; }   /* giữ xuống dòng trong nhận xét tổng thể */
 
+/* Trang 1 KET/PET/FCE trong app: phieu-ielts.css (nạp sau, dùng chung cả app) có quy tắc chiều cao dành cho phiếu IELTS
+   (biểu đồ cao tối thiểu 330px, khoảng cách và đệm thẻ kỹ năng lớn hơn). Đặt lại cho phiếu có biểu đồ .pt-cc để không bị kéo cao. */
+.pt-page .pt-ch .pt-cc > svg { min-height: 0; }
+.pt-page .pt-main:has(.pt-cc > svg) { gap: 12px; }
+.pt-page .pt-main:has(.pt-cc > svg) .pt-skills .pt-sk { padding: 10px 10px 8px; }
 /* Trang 1: thu gọn khi khung nhận xét + ưu tiên không đủ chỗ (PhieuTrang.fit thêm pt-tight / pt-tighter vào .pt-main) */
-.pt-tight .pt-sk { padding: 8px 10px 6px; } .pt-tight .pt-pr { margin-top: 2px; } .pt-tight .pt-raw { margin-bottom: 3px; }
-.pt-tight .pt-r1 .pt-ov { padding: 10px 14px; } .pt-tight .pt-ch { padding: 8px 12px 6px; }
-.pt-tighter .pt-main { gap: 8px; } .pt-tighter .pt-pr { margin-top: 1px; } .pt-tighter .pt-sc { margin-top: 3px; }
-.pt-tighter .pt-cm, .pt-tighter .pt-pr3 { padding: 8px 12px; }
+.pt-page .pt-main.pt-tight .pt-skills .pt-sk { padding: 8px 10px 6px; } .pt-page .pt-main.pt-tight .pt-pr { margin-top: 2px; } .pt-page .pt-main.pt-tight .pt-raw { margin-bottom: 3px; }
+.pt-page .pt-main.pt-tight .pt-r1 .pt-ov { padding: 10px 14px; } .pt-page .pt-main.pt-tight .pt-ch { padding: 8px 12px 6px; }
+.pt-page .pt-main.pt-tighter { gap: 8px; } .pt-page .pt-main.pt-tighter .pt-pr { margin-top: 1px; } .pt-page .pt-main.pt-tighter .pt-sc { margin-top: 3px; }
+.pt-page .pt-main.pt-tighter .pt-cm, .pt-page .pt-main.pt-tighter .pt-pr3 { padding: 8px 12px; }
