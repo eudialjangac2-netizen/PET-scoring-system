@@ -82,7 +82,7 @@
       .map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
     delete LV._ghi_chu;
     buildQmap();
-    NX = await fetch('nhan-xet-mau.json').then(r => r.ok ? r.json() : null).catch(() => null);
+    NX = await fetch('nhan-xet-mau.json?v=20261210c').then(r => r.ok ? r.json() : null).catch(() => null);
     FILLR = await fetch('ly-do-cau-dien.json').then(r => r.ok ? r.json() : null).catch(() => null);   // lời khuyên theo lý do câu điền sai
     CFG = await fetch('cau-hinh.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
     CFG.on = /^https:\/\/script\.google\.com\//.test(CFG.sheetUrl || '');
@@ -2107,9 +2107,65 @@
   const joinList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' và ' + a[a.length - 1];
   const RANK = ['Dưới', 'A1', 'A2', 'B1', 'B2', 'C1'];
   const rank = c => RANK.indexOf(c.startsWith('Dưới') ? 'Dưới' : c);
+  // ---------- dữ liệu dùng chung cho nhận xét và khung "3 ưu tiên" (viet/nhan-xet-tien-bo.js + khối tienBo/dangBai trong nhan-xet-mau.json) ----------
+  const NT = () => window.NhanXetTienBo;
+  function scalesNow(r, sel) {   // điểm Scale hiện tại của các kỹ năng đưa vào phiếu
+    const out = {};
+    for (const sec of lvl().phan) { const g = r.secs[sec.id]; if (g && !g.incomplete && g.scale != null && (!sel || sel.has(sec.id))) out[sec.id] = { ten: sec.ten, scale: g.scale }; }
+    if (!sel || sel.has('writing')) { const wr = writingOf(r.s); if (wr && wr.total && wr.total.cambridge_scale != null) out.writing = { ten: 'Writing', scale: wr.total.cambridge_scale }; }
+    if (!sel || sel.has('speaking')) { const spk = (S.speaking || {})[r.s.key], raw = spk ? window.SpeakingScore.total(S.level, spk.bands) : null, sc = raw != null ? window.SpeakingScore.scale(S.level, raw) : null; if (sc != null) out.speaking = { ten: 'Speaking', scale: sc }; }
+    return out;
+  }
+  function refFor(r) {   // đợt Mock dùng để so sánh (theo bảng theoDot; thiếu thì lấy đợt liền trước)
+    if (isDaily() || !S.dot || !NT()) return null;
+    const list = (HIST[String(r.s.code).toUpperCase()] || []).filter(h => h.dot < S.dot); if (!list.length) return null;
+    const dm = NT().merge(NT().DEF, NX?.tienBo || {}).theoDot[String(S.dot)], h = (dm && list.find(x => x.dot === dm.so)) || list[list.length - 1];
+    return { h, nhan: dm && dm.so === h.dot ? dm.nhan : 'Mock ' + h.dot };
+  }
+  // Ứng viên ưu tiên: mỗi Part / tiêu chí còn mất điểm, kèm điểm Scale ước tính sẽ lấy lại được (bảng quy đổi của đề)
+  function focusCands(r, sel) {
+    const L = lvl(), SC = window.SpeakingScore, DB = NX?.dangBai || {}, adv = NX?.loiKhuyen?.[S.level] || {}, out = [];
+    const gC = (window.PhieuTrang.GRADES[S.level] || []).slice(-1)[0], sNow = scalesNow(r, sel), duoi = id => !!gC && sNow[id] != null && sNow[id].scale < gC[0];   // dưới Grade C = chưa đạt chuẩn
+    const base = L.phan.find(x => x.bang) || L.phan[0], bm = secMax(S.level, base), half = toScale(base, bm) - toScale(base, Math.round(bm / 2));
+    const perMark = max => half / (max / 2);
+    for (const sec of L.phan) {
+      const g = r.secs[sec.id]; if (!g || g.incomplete || (sel && !sel.has(sec.id))) continue;
+      for (const [pt, n] of partsOf(S.level, sec)) {
+        const v = g.parts[pt], lost = n - v; if (!n || !(lost > 0)) continue;
+        const d = DB[S.level]?.[sec.id]?.[pt] || {};
+        out.push({ skill: sec.id, label: `${sec.ten} Part ${pt}`, v, n, lost, cost: toScale(sec, Math.min(g.raw + lost, g.max)) - toScale(sec, g.raw), duoi: duoi(sec.id), dang: d.dang || '', mui: d.mui || adv[sec.id]?.[pt] || '' });
+      }
+    }
+    const wr = !sel || sel.has('writing') ? writingOf(r.s) : null;
+    if (wr) for (const p of wr.parts) {
+      const lost = p.raw_max - p.raw; if (!(lost > 0)) continue;
+      const crit = (p.criteria || []).filter(c => c.band < c.max).sort((a, b) => a.band / a.max - b.band / b.max)[0], tip = (p.issues && p.issues[0]) || crit?.to_move_up || '';
+      const mui = [crit ? (CRIT_VI[crit.id] || crit.id) : '', tip ? clip(tip, 90) : ''].filter(Boolean).join(' — ');
+      out.push({ skill: 'writing', label: `Writing Part ${p.part}`, v: p.raw, n: p.raw_max, lost, cost: lost * perMark(wr.total.raw_max), duoi: duoi('writing'), dang: (NX?.dangBai?.writingGenre || {})[p.genre] || '', mui });
+    }
+    const spk = !sel || sel.has('speaking') ? (S.speaking || {})[r.s.key] : null;
+    if (spk && SC.total(S.level, spk.bands) != null) {
+      const SPN = { GV: 'Grammar & Vocab', DM: 'Discourse', P: 'Pronunciation', IC: 'Interaction', GA: 'Global' }, W = SC.WEIGHT[S.level];
+      for (const c of Object.keys(W)) {
+        const b = spk.bands[c], lost = 5 - b; if (!(lost > 0)) continue;
+        out.push({ skill: 'speaking', label: `Speaking · ${SPN[c]}`, v: b, n: 5, lost, cost: lost * W[c] * perMark(SC.MAX[S.level]), duoi: duoi('speaking'), dang: '', mui: (NX?.dangBai?.speaking || {})[c] || '' });
+      }
+    }
+    return out;
+  }
+  // Dấu hiệu làm bài: bỏ trống, tô sai cách (mục "rò rỉ điểm"), và hai dấu hiệu lấy từ habitsOf (câu bỏ trống dồn Part cuối, sai chính tả)
+  function leaksOf(r, sel) {
+    const papers = sel ? papersOf(sel) : PAPERS, items = papers.flatMap(p => r.items[p]).filter(Boolean);
+    const isBlank = i => !i.bad && i.marks === 0 && (i.type === 'write' ? i.shown === '' : !i.chosen), hs = habitsOf(r, papers).join(' ');
+    return { boTrong: items.filter(isBlank).length, toSai: items.filter(i => i.bad).length, cuoi: /tập trung ở Part cuối/.test(hs), chinhTa: /sai chính tả/.test(hs) };
+  }
+  function leakLine(r, sel) {
+    const lk = leaksOf(r, sel); if (!lk.boTrong && !lk.toSai) return '';
+    const R = NT().merge(NT().DEF, NX?.tienBo || {}).ruRi; return lk.boTrong && lk.toSai ? R.ca2 : lk.boTrong ? R.boTrong : R.toSai;
+  }
   function suggestComment(r, sel) {   // sel: tập kỹ năng đưa vào phiếu (không truyền = tất cả)
     if (!NX) return '';
-    const L = lvl(), out = [], strong = [], weak = [], lv = {}, below = [];
+    const L = lvl(), T = NT(), cfg = NX.tienBo || {}, out = [], strong = [], lv = {}, below = [];
     const target = NX.mucTieu?.[S.level];
     for (const sec of L.phan) {
       const g = r.secs[sec.id]; if (!g || g.incomplete || (sel && !sel.has(sec.id))) continue;
@@ -2119,27 +2175,42 @@
       for (const [pt, n] of partsOf(S.level, sec)) {
         const v = g.parts[pt], f = n ? v / n : 1, o = { skill: sec.ten, part: pt, score: `${v}/${n}` };
         if (f >= NX.nguong.manh) strong.push({ f, t: fillT(NX.muc, o) });
-        else if (f < NX.nguong.yeu) weak.push({ f, t: fillT(NX.mucCaiThien, { ...o, advice: NX.loiKhuyen?.[S.level]?.[sec.id]?.[pt] || '' }).replace(/, $/, '') });
       }
     }
-    for (const l of ['C1', 'B2', 'B1', 'A2', 'A1', 'Dưới']) if (lv[l]) out.push(fillT(NX.moDau[l], { skills: lv[l].join(NX.noiKyNang || ' và '), level: L.duoiThang.replace('Dưới ', '') }));
-    if (below.length && NX.chuaDat) out.push(fillT(NX.chuaDat, { target, skills: joinList(below) }));
+    // từ Mock 2: so với đợt trước (hoặc đợt theo bảng theoDot) → câu tiến bộ + câu kết theo đợt; bỏ câu mở đầu theo trình độ vì ý đó đã nằm trong câu so sánh
+    const focus = T.pick(cfg, focusCands(r, sel)), rf = refFor(r);
+    const prog = rf ? T.build(cfg, { dot: +S.dot, nhan: rf.nhan, cur: scalesNow(r, sel), ref: rf.h.s, grades: window.PhieuTrang.GRADES[S.level] || [], cefr: target, hasPrio: focus.length > 0 }) : null, cmp = !!(prog && prog.co);
+    if (!cmp) {
+      for (const l of ['C1', 'B2', 'B1', 'A2', 'A1', 'Dưới']) if (lv[l]) out.push(fillT(NX.moDau[l], { skills: lv[l].join(NX.noiKyNang || ' và '), level: L.duoiThang.replace('Dưới ', '') }));
+      if (below.length && NX.chuaDat) out.push(fillT(NX.chuaDat, { target, skills: joinList(below) }));
+    }
     const best = strong.sort((a, b) => b.f - a.f).slice(0, NX.toiDaDiemManh || 3).map(x => x.t);
     if (best.length) out.push(fillT(NX.diemManh, { list: joinList(best) }));
-    weak.sort((a, b) => a.f - b.f);   // phần yếu nhất đứng trước: nếu phải rút gọn cho vừa khung thì bỏ các phần đỡ yếu hơn
+    if (cmp) out.push(prog.tien);
     const tail = [];
     const items = (sel ? papersOf(sel) : PAPERS).flatMap(p => r.items[p]).filter(Boolean);
     if (items.some(i => i.bad)) tail.push(NX.toBai);
     if (items.some(i => !i.bad && i.marks === 0 && (i.type === 'write' ? i.shown === '' : !i.chosen))) tail.push(NX.boTrong);
-    const build = n => [...out, n || !weak.length ? fillT(NX.canCaiThien, { list: weak.slice(0, n).map(x => x.t).join('; ') }) : NX.khongYeu, ...tail].filter(Boolean).join(' ').replace(/^./, c => c.toUpperCase());
-    let n = weak.length, txt = build(n);
+    // "Cần cải thiện" dùng chung danh sách xếp hạng với khung ưu tiên (chỉ tên Part và điểm; việc cần làm nằm ở khung ưu tiên)
+    const build = n => [...out, n ? fillT(NX.canCaiThien, { list: joinList(focus.slice(0, n).map(T.short)) }) : NX.khongYeu, ...(cmp && prog.dong ? [prog.dong] : []), ...tail].filter(Boolean).join(' ').replace(/^./, c => c.toUpperCase());
+    let n = focus.length, txt = build(n);
     while (n > 1 && txt.length > LIMIT_CM) txt = build(--n);   // quá dài: giữ ít phần cần cải thiện hơn thay vì cắt giữa câu
     return txt;
+  }
+  // 3 ưu tiên: xếp theo điểm Scale ước tính mất nhiều nhất (tối thiểu mất 2 điểm thô, tối đa 2 mục mỗi kỹ năng). Mock 5: 1 điểm yếu + 2 chiến lược làm bài.
+  // Mục "không bỏ trống / tô đúng cách" chỉ hiện khi giáo viên tick (S.leakOn).
+  function suggestPriorities(r, sel) {
+    const T = NT(), cfg = NX?.tienBo || {}, U = T.merge(T.DEF, cfg).uuTien, key = r.s.key;
+    let items = T.pick(cfg, focusCands(r, sel)).map(c => T.text(cfg, c));
+    if (!isDaily() && (U.chienLuocMock || []).includes(+S.dot)) items = items.slice(0, 1).concat(T.strategies(cfg, leaksOf(r, sel)));
+    const lk = S.leakOn?.[key] ? leakLine(r, sel) : ''; if (lk && !items.includes(lk)) items.unshift(lk);
+    items = items.slice(0, U.toiDa || 3);
+    return items.length ? items : ['Tiếp tục luyện tập đều đặn mỗi tuần để giữ vững kết quả.'];
   }
   const S_comment = (r, sel) => { if (isDaily()) return ''; const c = S.comments?.[r.s.key]; return c === undefined ? suggestComment(r, sel) : c; };   // bài hàng ngày: không có nhận xét tổng thể
 
   // ---------- phiếu 4 trang cho phụ huynh (viet/phieu-trang.js + viet/writing-report.js) ----------
-  const LIMIT_CM = 500, LIMIT_PR = 140;   // số ký tự tối đa: nhận xét tổng thể, mỗi ý ưu tiên
+  const LIMIT_CM = 600, LIMIT_PR = 200;   // số ký tự tối đa: nhận xét tổng thể, mỗi ý ưu tiên
   const GROUP_VI = { grammar: ['Grammar errors', '#FAD9D3'], vocabulary: ['Vocabulary errors', '#E6DCF5'], content: ['Content issues', '#FCEEB0'], organisation: ['Organisation issues', '#CFEEFB'], style: ['Style issues', '#F8D9E4'] };
   const CRIT_VI = { content: 'Nội dung', communicative_achievement: 'Giao tiếp', organisation: 'Bố cục', language: 'Ngôn ngữ' };
   const clip = (t, n) => {
@@ -2149,28 +2220,6 @@
     return c.slice(0, k > n * 0.6 ? k : n - 1).replace(/[,;:\s]+$/, '') + '…';
   };
   const cap1 = t => String(t || '').replace(/^./, c => c.toUpperCase());
-  function suggestPriorities(r, sel) {
-    const L = lvl(), cand = [];
-    for (const sec of L.phan) {
-      const g = r.secs[sec.id]; if (!g || g.incomplete || (sel && !sel.has(sec.id))) continue;
-      for (const [pt, n] of partsOf(S.level, sec)) {
-        const v = g.parts[pt], f = n ? v / n : 1; if (f >= 1) continue;
-        const adv = NX?.loiKhuyen?.[S.level]?.[sec.id]?.[pt] || 'luyện lại dạng câu này và xem lại các câu sai';
-        cand.push({ f, skill: sec.id, text: `${sec.ten} Part ${pt}: ${adv}.` });
-      }
-    }
-    const wr = !sel || sel.has('writing') ? writingOf(r.s) : null;
-    if (wr) {
-      const p = wr.parts.slice().sort((a, b) => a.raw / a.raw_max - b.raw / b.raw_max)[0];
-      const tip = (p.issues && p.issues[0]) || (p.criteria.filter(c => c.to_move_up).sort((a, b) => a.band / a.max - b.band / b.max)[0] || {}).to_move_up;
-      if (tip) cand.push({ f: p.raw / p.raw_max, skill: 'writing', text: `Writing Part ${p.part}: ${tip}` });
-    }
-    cand.sort((a, b) => a.f - b.f);
-    const out = [], seen = new Set();
-    for (const c of cand) { if (out.length >= 3) break; if (!seen.has(c.skill)) { seen.add(c.skill); out.push(c); } }
-    for (const c of cand) { if (out.length >= 3) break; if (!out.includes(c)) out.push(c); }
-    return out.map(c => clip(cap1(c.text), LIMIT_PR));
-  }
   const S_prior = (r, sel) => { const p = S.priorities?.[r.s.key]; return p === undefined ? suggestPriorities(r, sel) : p; };
 
   // Thói quen làm bài. Bài làm máy (mock báo điểm): tính từ đáp án. Bài giấy (OMR): giữ cách cũ (câu bỏ trống, tô sai).
@@ -2429,10 +2478,12 @@
     $('#reportComment').value = S_comment(r, sel);
     $('#reportPriorities').value = S_prior(r, sel).join('\n');
     // khung chọn kỹ năng đưa vào phiếu
-    const box = $('#reportPick'), ids = allSkillIds();
+    const box = $('#reportPick'), ids = allSkillIds(), lk = leaksOf(r, sel);
     box.innerHTML = '<b>Kỹ năng đưa vào phiếu</b><label class="pk pk-all"><input type="checkbox" id="pkAll"> Tất cả</label>'
       + ids.map(id => `<label class="pk${scored.includes(id) ? '' : ' pk-none'}"><input type="checkbox" data-sk="${id}"${sel.has(id) ? ' checked' : ''}> ${esc(skillName(id))}${scored.includes(id) ? '' : ' <small>chưa có điểm</small>'}</label>`).join('')
-      + '<button type="button" class="btn small" id="pkScored">Chỉ kỹ năng có điểm</button><p class="hint" id="pkHint"></p>';
+      + '<button type="button" class="btn small" id="pkScored">Chỉ kỹ năng có điểm</button>'
+      + (lk.boTrong || lk.toSai ? `<label class="pk pk-leak" style="flex-basis:100%"><input type="checkbox" id="pkLeak"${S.leakOn?.[key] ? ' checked' : ''}> Thêm ưu tiên: không bỏ trống / tô đúng cách <small>(${[lk.boTrong ? lk.boTrong + ' câu bỏ trống' : '', lk.toSai ? lk.toSai + ' câu tô sai cách' : ''].filter(Boolean).join(', ')})</small></label>` : '')
+      + '<p class="hint" id="pkHint"></p>';
     const boxes = [...box.querySelectorAll('[data-sk]')], pkAll = $('#pkAll');
     const syncAll = () => { pkAll.checked = boxes.every(x => x.checked); };
     syncAll();
@@ -2449,6 +2500,12 @@
     boxes.forEach(x => { x.onchange = () => { syncAll(); applyPick(boxes.filter(b => b.checked).map(b => b.dataset.sk)); }; });
     pkAll.onchange = () => { boxes.forEach(x => { x.checked = pkAll.checked; }); if (!pkAll.checked) { boxes.forEach(x => { x.checked = scored.includes(x.dataset.sk); }); syncAll(); } applyPick(boxes.filter(b => b.checked).map(b => b.dataset.sk)); };
     $('#pkScored').onclick = () => applyPick(scored);
+    if ($('#pkLeak')) $('#pkLeak').onchange = e => {   // tick "không bỏ trống / tô đúng cách": thêm mục này vào khung ưu tiên (ý giáo viên đã sửa tay thì giữ nguyên)
+      const oldAutoP = suggestPriorities(r, sel).join('\n'), pr = lines($('#reportPriorities').value);
+      (S.leakOn ||= {})[key] = e.target.checked;
+      (S.priorities ||= {})[key] = pr.join('\n') === oldAutoP ? suggestPriorities(r, sel) : pr;
+      touchCm(key); save(); studentReport(key, true);
+    };
     $('#reportComment').oninput = $('#reportPriorities').oninput = updateCounts; updateCounts();
     $('#reportSuggest').onclick = () => { $('#reportComment').value = suggestComment(r, sel); $('#reportPriorities').value = suggestPriorities(r, sel).join('\n'); updateCounts(); };
     $('#reportUpdate').onclick = () => { S.comments[key] = $('#reportComment').value.trim(); (S.priorities ||= {})[key] = lines($('#reportPriorities').value); touchCm(key); save(); studentReport(key, true); };
