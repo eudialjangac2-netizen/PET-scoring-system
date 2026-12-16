@@ -79,5 +79,250 @@
   }
  },
  "toBai": "Em nhớ tô kín một ô tròn cho mỗi câu để không bị mất điểm oan.",
- "boTrong": "Em không nên bỏ trống câu nào, vì trả lời sai cũng không bị trừ điểm."
+ "boTrong": "Em không nên bỏ trống câu nào, vì trả lời sai cũng không bị trừ điểm.",
+  "tienBo": {
+    "_ghi_chu": "Lời văn nhận xét tiến bộ theo đợt Mock (từ Mock 2) và chọn 3 ưu tiên. Sửa chữ tuỳ ý, giữ nguyên chỗ trong ngoặc nhọn như {list}, {nhan}. nguong.tang / nguong.nhieu: số điểm Scale để tính là 'có tiến bộ' / 'tiến bộ nhiều' (cũng là ngưỡng 'giảm'). theoDot: đợt Mock nào so với đợt nào ('so') và gọi tên là gì ('nhan'). uuTien.minMat: số điểm thô tối thiểu mà một Part mất thì mới thành ưu tiên.",
+    "nguong": {
+      "tang": 4,
+      "nhieu": 8
+    },
+    "theoDot": {
+      "2": {
+        "so": 1,
+        "nhan": "Mock 1"
+      },
+      "3": {
+        "so": 2,
+        "nhan": "Mock 2"
+      },
+      "4": {
+        "so": 2,
+        "nhan": "Mock 2 (cuối kỳ 1)"
+      },
+      "5": {
+        "so": 4,
+        "nhan": "Mock 4"
+      }
+    },
+    "cauMo": "So với {nhan}, ",
+    "nhom": {
+      "lenGrade": "em đã nâng {list}, một bước tiến đáng khen.",
+      "nhieu": "em đã tiến bộ nhiều ở {list}.",
+      "tang": "em có tiến bộ ở {list}.",
+      "cham": "em vừa chạm Grade {grade} ở {list}, em cần củng cố để giữ vững.",
+      "giuVung": "em giữ vững phong độ ở {list}.",
+      "chuaDoi": "{list} chưa có thay đổi đáng kể và vẫn dưới Grade C, em cần luyện tập tích cực hơn để đạt chuẩn {cefr}.",
+      "giam": "{list}, em cần ôn lại các phần còn yếu để lấy lại phong độ.",
+      "tut": "{list}, em cần ôn lại để lấy lại mức đã đạt."
+    },
+    "vePhu": ", song {list} vẫn chưa đạt chuẩn {cefr}",
+    "ketThuc": {
+      "2": {
+        "co": "Sang kỳ 2, em thực hiện các ưu tiên ở khung bên cạnh.",
+        "khong": "Sang kỳ 2, em tiếp tục luyện tập đều đặn."
+      },
+      "3": {
+        "tot": "Em đã giữ được nhịp học sau kỳ nghỉ Tết, hãy tiếp tục thực hiện các ưu tiên ở khung bên cạnh.",
+        "trungTinh": "Em cần củng cố thêm sau kỳ nghỉ Tết, hãy thực hiện các ưu tiên ở khung bên cạnh.",
+        "xau": "Điểm giảm sau kỳ nghỉ dài là điều thường gặp; em cần lấy lại nhịp học, bắt đầu từ các ưu tiên ở khung bên cạnh."
+      },
+      "4": {
+        "co": "Em tiếp tục thực hiện các ưu tiên ở khung bên cạnh để chuẩn bị cho kỳ thi.",
+        "khong": "Em tiếp tục luyện tập đều đặn để chuẩn bị cho kỳ thi."
+      },
+      "5": {
+        "duoi": "Còn 2 tuần nữa là đến kỳ thi, em tập trung nhất vào {below} và chiến lược làm bài, không học thêm kiến thức mới.",
+        "dat": "Còn 2 tuần nữa là đến kỳ thi, em tập trung vào chiến lược làm bài và quản lý thời gian, không học thêm kiến thức mới."
+      }
+    },
+    "uuTien": {
+      "minMat": 2,
+      "toiDa": 3,
+      "moiKyNang": 2,
+      "duoiChuanTruoc": true,
+      "chienLuocMock": [
+        5
+      ]
+    },
+    "chienLuoc": {
+      "thoiGian": "Quản lý thời gian: chia thời gian theo từng Part, không dừng quá lâu ở một câu.",
+      "kiemTra": "Kiểm tra lại: dành vài phút cuối để rà soát đáp án và chính tả.",
+      "khongBoTrong": "Không bỏ trống câu nào: trả lời sai không bị trừ điểm.",
+      "toDung": "Tô kín một ô tròn cho mỗi câu để không mất điểm oan.",
+      "chinhTa": "Chính tả và dạng từ: kiểm tra lại cách viết trước khi nộp bài."
+    },
+    "ruRi": {
+      "boTrong": "Không bỏ trống câu nào: trả lời sai không bị trừ điểm.",
+      "toSai": "Tô kín một ô tròn cho mỗi câu để không mất điểm oan.",
+      "ca2": "Không bỏ trống và tô kín một ô tròn cho mỗi câu để không mất điểm oan."
+    },
+    "nhan": {
+      "dang": "Dạng bài",
+      "mui": "Tập trung"
+    }
+  },
+  "dangBai": {
+    "_ghi_chu": "Dạng bài và kỹ năng ngôn ngữ mũi nhọn của từng Part, hiện trong khung '3 ưu tiên'. Sửa chữ tuỳ ý. Tên Part theo từng cấp độ; Part nào thiếu thì khung ưu tiên chỉ hiện phần 'Tập trung' lấy từ loiKhuyen.",
+    "PET": {
+      "reading": {
+        "1": {
+          "dang": "đọc biển báo, tin nhắn ngắn (chọn đáp án)",
+          "mui": "xác định mục đích và ý chính"
+        },
+        "2": {
+          "dang": "ghép người với văn bản phù hợp",
+          "mui": "đối chiếu yêu cầu từng người với chi tiết trong văn bản"
+        },
+        "3": {
+          "dang": "đọc bài dài (chọn đáp án)",
+          "mui": "nắm ý chính, chi tiết và thái độ người viết"
+        },
+        "4": {
+          "dang": "ghép câu vào đoạn văn",
+          "mui": "từ nối, đại từ tham chiếu"
+        },
+        "5": {
+          "dang": "chọn từ điền vào chỗ trống",
+          "mui": "collocation, cụm động từ, giới từ"
+        },
+        "6": {
+          "dang": "điền từ vào chỗ trống",
+          "mui": "từ chức năng: giới từ, mạo từ, đại từ, trợ động từ"
+        }
+      },
+      "listening": {
+        "1": {
+          "dang": "nghe hội thoại ngắn (chọn đáp án)",
+          "mui": "nghe kỹ chi tiết, tránh thông tin gây nhiễu"
+        },
+        "2": {
+          "dang": "nghe đoạn dài hơn (chọn đáp án)",
+          "mui": "ý kiến và thái độ của người nói"
+        },
+        "3": {
+          "dang": "nghe điền thông tin",
+          "mui": "số, tên, ngày giờ và chính tả"
+        },
+        "4": {
+          "dang": "nghe phỏng vấn dài (chọn đáp án)",
+          "mui": "nắm ý chính"
+        }
+      }
+    },
+    "KET": {
+      "reading": {
+        "1": {
+          "dang": "đọc biển báo, tin nhắn ngắn",
+          "mui": "hiểu ý chính"
+        },
+        "2": {
+          "dang": "đọc ba đoạn văn ngắn và đối chiếu thông tin",
+          "mui": "đọc lướt, đối chiếu thông tin từng câu hỏi"
+        },
+        "3": {
+          "dang": "đọc bài dài hơn (chọn đáp án)",
+          "mui": "tìm chi tiết"
+        },
+        "4": {
+          "dang": "chọn từ điền vào chỗ trống",
+          "mui": "từ vựng và cụm từ cố định"
+        },
+        "5": {
+          "dang": "điền từ vào chỗ trống",
+          "mui": "từ chức năng: giới từ, đại từ, trợ động từ, mạo từ"
+        }
+      },
+      "listening": {
+        "1": {
+          "dang": "nghe và chọn tranh",
+          "mui": "nghe kỹ chi tiết"
+        },
+        "2": {
+          "dang": "nghe điền thông tin",
+          "mui": "số, tên, ngày giờ và chính tả"
+        },
+        "3": {
+          "dang": "nghe hội thoại dài hơn",
+          "mui": "chú ý chi tiết"
+        },
+        "4": {
+          "dang": "nghe đoạn ngắn (chọn đáp án)",
+          "mui": "nắm ý chính của từng đoạn"
+        },
+        "5": {
+          "dang": "nghe và nối thông tin",
+          "mui": "bắt từ khoá"
+        }
+      }
+    },
+    "FCE": {
+      "reading": {
+        "1": {
+          "dang": "chọn từ điền vào chỗ trống",
+          "mui": "collocation và sắc thái nghĩa của từ gần nghĩa"
+        },
+        "5": {
+          "dang": "đọc bài dài (chọn đáp án)",
+          "mui": "chi tiết, thái độ và ý kiến người viết"
+        },
+        "6": {
+          "dang": "ghép câu vào đoạn văn",
+          "mui": "mạch lạc, từ nối, đại từ tham chiếu"
+        },
+        "7": {
+          "dang": "ghép thông tin với văn bản",
+          "mui": "đọc lướt tìm thông tin, diễn đạt tương đương"
+        }
+      },
+      "uoe": {
+        "2": {
+          "dang": "điền từ vào chỗ trống",
+          "mui": "từ chức năng: giới từ, mạo từ, đại từ, liên từ"
+        },
+        "3": {
+          "dang": "biến đổi từ",
+          "mui": "tiền tố, hậu tố, từ loại"
+        },
+        "4": {
+          "dang": "viết lại câu với từ khoá",
+          "mui": "đủ ý và đúng số từ"
+        }
+      },
+      "listening": {
+        "1": {
+          "dang": "nghe đoạn ngắn (chọn đáp án)",
+          "mui": "ý chính, mục đích và thái độ"
+        },
+        "2": {
+          "dang": "nghe điền từ",
+          "mui": "điền chính xác và chính tả"
+        },
+        "3": {
+          "dang": "nghe và nối ý người nói",
+          "mui": "diễn đạt tương đương"
+        },
+        "4": {
+          "dang": "nghe phỏng vấn dài (chọn đáp án)",
+          "mui": "ý kiến và thái độ"
+        }
+      }
+    },
+    "speaking": {
+      "GV": "ngữ pháp và từ vựng: dùng đa dạng cấu trúc và từ chính xác",
+      "DM": "mạch lạc: nói đủ ý, dùng từ nối",
+      "P": "phát âm, trọng âm và ngữ điệu",
+      "IC": "tương tác: phản hồi, hỏi lại và mở rộng ý với bạn cùng nói",
+      "GA": "tổng thể: nói liền mạch, tự tin và đủ ý"
+    },
+    "writingGenre": {
+      "short_message": "viết tin nhắn ngắn",
+      "email": "viết email",
+      "letter_email": "viết thư / email",
+      "essay": "viết bài luận",
+      "article": "viết bài báo",
+      "story": "viết truyện",
+      "review": "viết bài đánh giá",
+      "other": "bài viết"
+    }
+  }
 }
