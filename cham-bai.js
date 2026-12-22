@@ -1,7 +1,7 @@
 /* cham-bai.js — app chấm phiếu Cambridge KET / PET / FCE (Ruby School) */
 (function () {
   'use strict';
-  const APP_VERSION = '15/12/2026 — bước 7 chọn đợt theo cột ROUND, ghép Use of English làm lại';
+  const APP_VERSION = '23/12/2026 — IELTS ghi kết quả theo dạng câu; phiếu duyệt: câu điền hiện lý do giáo viên chọn';
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PAPERS = ['reading', 'listening'];
@@ -267,11 +267,37 @@
     if (!CFG.on || !lsGet('omr-tcode', '')) return;
     clearTimeout(syncTimer); syncTimer = setTimeout(() => pushResults(false), 6000);
   }
+  // ---- IELTS: kết quả theo DẠNG câu (cùng với cột theo passage/Part có sẵn) ----
+  // Cột "<Kỹ năng> · <Dạng câu> (đúng/tổng)" tên cố định theo dạng trong file đáp án, nên các đợt Mock dùng lại đúng cột đó; đề không có dạng nào thì ô để trống.
+  // Hai cột "Bỏ trống" là tổng theo kỹ năng; đúng/sai/bỏ trống từng câu xem ở cột "Chi tiết Reading/Listening".
+  const PAPER_VI = { reading: 'Reading', listening: 'Listening' };
+  const typesOf = p => { const seen = []; for (const t of Object.values(((LOAI || {})[p]) || {})) if (t && !seen.includes(t)) seen.push(t); return seen; };
+  function typeCols() {
+    const out = [];
+    for (const p of PAPERS) { const ts = typesOf(p); if (!ts.length) continue; ts.forEach(t => out.push(`${PAPER_VI[p]} · ${t} (đúng/tổng)`)); out.push(`Bỏ trống ${PAPER_VI[p]}`); }
+    return out;
+  }
+  function typeVals(r) {
+    const out = [];
+    for (const p of PAPERS) {
+      const ts = typesOf(p); if (!ts.length) continue;
+      const by = new Map(ts.map(t => [t, { n: 0, ok: 0 }])); let skip = 0, any = false;
+      for (const it of r.items[p]) {
+        if (!it) continue; any = true;
+        const t = ((LOAI || {})[p] || {})[it.q]; if (!t) continue;
+        const a = by.get(t); a.n++; if (it.ok) a.ok++;
+        else if (it.type === 'write' ? !it.shown : !it.chosen) skip++;
+      }
+      ts.forEach(t => { const a = by.get(t); out.push(any && a.n ? `${a.ok}/${a.n}` : ''); });
+      out.push(any ? skip : '');
+    }
+    return out;
+  }
   function sheetRows() {
     const L = lvl(), header = ['Loại', ...(isDaily() ? [] : ['Đợt Mock']), 'Đề', 'Lớp Cambridge', 'Mã HS', 'Họ tên', 'Lớp'];
     for (const sec of L.phan) header.push(`${sec.ten} /${secMax(S.level, sec)}`, ...(isDaily() ? [`${sec.ten} %`] : [`${sec.ten} thang`, `${sec.ten} CEFR`]),
       ...partsOf(S.level, sec).map(([p, n]) => `${sec.viet} Part ${p} (/${n})`));
-    header.push(...(hasWriting() ? WR_COLS : []), ...(hasSpeaking() ? spColsOf() : []), ...(isDaily() ? [] : OV_COLS), 'Số câu tô không chuẩn', 'Ghi chú', ...CM_COLS, ...PAPERS.map(p => `Chi tiết ${p === 'reading' ? 'Reading' : 'Listening'}`), ...detCols());   // cột chi tiết Writing / Speaking đặt CUỐI: mọi tab có cùng thứ tự
+    header.push(...(hasWriting() ? WR_COLS : []), ...(hasSpeaking() ? spColsOf() : []), ...(isDaily() ? [] : OV_COLS), 'Số câu tô không chuẩn', 'Ghi chú', ...CM_COLS, ...PAPERS.map(p => `Chi tiết ${p === 'reading' ? 'Reading' : 'Listening'}`), ...typeCols(), ...detCols());   // cột chi tiết Writing / Speaking đặt CUỐI: mọi tab có cùng thứ tự
     const rows = results().filter(r => r.any || r.cleared).map(r => {
       const o = { 'Khoá': `${S.test}|${S.cls}|${r.s.code}${isDaily() ? '|' + S.label : ''}`, 'Loại': isDaily() ? 'Hằng ngày' + (S.label ? ' · ' + S.label : '') : 'Mock', ...(isDaily() ? {} : { 'Đợt Mock': S.dot }), 'Đề': S.testTitle, 'Lớp Cambridge': S.cls, 'Mã HS': r.s.code, 'Họ tên': r.s.name, 'Lớp': r.s.vh };
       for (const sec of L.phan) {
@@ -281,6 +307,7 @@
         partsOf(S.level, sec).forEach(([p, n]) => o[`${sec.viet} Part ${p} (/${n})`] = ok ? g.parts[p] : '');
       }
       for (const p of PAPERS) o[`Chi tiết ${p === 'reading' ? 'Reading' : 'Listening'}`] = r.items[p].filter(Boolean).map(i => `${i.q}${i.type === 'write' ? '' : (i.chosen || '-')}${i.marks === i.maxMarks ? '✓' : i.marks > 0 ? '½' : '✗'}`).join(' ');
+      { const tc = typeCols(), tv = typeVals(r); tc.forEach((c, k) => { o[c] = tv[k]; }); }   // IELTS: kết quả theo dạng câu
       if (hasWriting()) WR_COLS.forEach((c, k) => { o[c] = wrVals(r)[k]; });
       if (hasSpeaking()) spColsOf().forEach((c, k) => { o[c] = spVals(r)[k]; });
       if (!isDaily()) OV_COLS.forEach((c, k) => { o[c] = ovVals(r)[k]; });
@@ -764,7 +791,10 @@
         const col = it.ok ? ANN.ok : it.marks > 0 ? ANN.warn : ANN.bad;
         g.fillStyle = rgba(ANN.write, 0.30); g.fillRect(x, y, bw, bhh);
         g.lineWidth = lw * 1.3; g.strokeStyle = rgba(col, 1); g.strokeRect(x, y, bw, bhh);
-        const t = w.blank ? 'bỏ trống' : (it.ok ? '✓' : it.marks > 0 ? `${it.marks}/${it.maxMarks}` : '✗');
+        // Nhãn trên ô câu điền: chỉ phản ánh điều giáo viên đã chọn. Sai mà giáo viên có chọn lý do thì ghi lý do đó; không chọn thì chỉ ✗ (hoặc điểm từng phần).
+        // Máy nhận "ô trống" chỉ là gợi ý ban đầu, không tự ghi "bỏ trống" lên phiếu (giáo viên chọn lý do "Bỏ trống" thì mới hiện).
+        const why = !it.ok && w.reason ? ({ 'Chữ khó đọc, cần xem lại': 'Chữ khó đọc' }[w.reason] || w.reason) : '';
+        const t = (it.ok ? '✓' : it.marks > 0 ? `${it.marks}/${it.maxMarks}` : '✗') + (why ? ' · ' + why : '');
         g.font = `700 ${Math.round(K * 2.9)}px "Be Vietnam Pro", Arial, sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'right';
         const tw = g.measureText(t).width + K * 2.4;
         g.fillStyle = rgba(col, 1); g.fillRect(x + bw - tw, y - K * 3.4, tw, K * 3.4);
